@@ -8,7 +8,7 @@ process.env.ALLOWED_EMAILS = 'dad@example.com';
 process.env.SHEET_URL = 'https://script.google.com/macros/s/TEST/exec';
 const headers = { cookie: require('../api/_google.js').sessionCookie('dad@example.com').split(';')[0] };
 
-const item = (id, more) => ({ id, kind: 'visit', date: '2027-01-01', title: 'Ravi', note: '', done: false, at: 1, ...more });
+const item = (id, more) => ({ id, kind: 'visit', date: '2027-01-01', title: 'Ravi', place: '', note: '', done: false, at: 1, ...more });
 const row = (id, more) => Core.toRow(item(id, more));
 
 test('setup makes the tabs and a code once and keeps it', () => {
@@ -33,16 +33,16 @@ test('nothing is read or written without the code', () => {
 test('saves, ticks off, removes and reads back the plan', () => {
   const sheet = fakeSheet();
   const code = sheet.code().toLowerCase().replaceAll('-', ' ');
-  sheet.post({ code, save: [row('a1'), row('a2', { title: '=HYPERLINK("x")' }), row('a3', { kind: 'work', note: '10/12' })] });
+  sheet.post({ code, save: [row('a1'), row('a2', { title: '=HYPERLINK("x")' }), row('a3', { kind: 'work', place: '12/4', note: '10/12' })] });
   assert.strictEqual(sheet.rows().length, 3);
   assert.ok(sheet.rows()[0][0] instanceof Date, 'the sheet holds a real date');
   assert.strictEqual(sheet.rows()[1][2], '=HYPERLINK("x")', 'kept as text, not run');
   sheet.post({ code, save: [row('a1', { done: true })], remove: ['a2'] });
-  assert.deepStrictEqual(sheet.rows().map((r) => [r[5], r[4]]), [['a1', 'Yes'], ['a3', '']]);
+  assert.deepStrictEqual(sheet.rows().map((r) => [r[6], r[5]]), [['a1', 'Yes'], ['a3', '']]);
   sheet.post({ code, save: [row('a1', { done: true })] });
   assert.strictEqual(sheet.rows().length, 2, 'sending again adds nothing');
   const back = Core.fromRows(sheet.post({ code, save: [], all: true }).entries);
-  assert.deepStrictEqual(back.map((i) => [i.id, i.kind, i.date, i.title, i.note, i.done]), [['a1', 'visit', '2027-01-01', 'Ravi', '', true], ['a3', 'work', '2027-01-01', 'Ravi', '10/12', false]]);
+  assert.deepStrictEqual(back.map((i) => [i.id, i.kind, i.date, i.title, i.place, i.note, i.done]), [['a1', 'visit', '2027-01-01', 'Ravi', '', '', true], ['a3', 'work', '2027-01-01', 'Ravi', '12/4', '10/12', false]]);
 });
 
 test('one row for each day with a note: added, changed, removed', () => {
@@ -61,11 +61,27 @@ test('one row for each day with a note: added, changed, removed', () => {
 test('bad rows are left out, and many rows fit', () => {
   const sheet = fakeSheet();
   const code = sheet.code();
-  sheet.post({ code, save: [['x'], ['2027-01-01', 'Other', 'x', '', '', 'bad1'], ['2027-01-01', 'Visit', '', '', '', 'bad2'], row('ok2')], days: [['nonsense', 'x'], ['2027-01-01', 5]] });
-  assert.deepStrictEqual(sheet.rows().map((r) => r[5]), ['ok2']);
+  sheet.post({ code, save: [['x'], ['2027-01-01', 'Other', 'x', '', '', '', 'bad1'], ['2027-01-01', 'Visit', '', '', '', '', 'bad2'], row('ok2')], days: [['nonsense', 'x'], ['2027-01-01', 5]] });
+  assert.deepStrictEqual(sheet.rows().map((r) => r[6]), ['ok2']);
   assert.strictEqual(sheet.notes().length, 0);
   sheet.post({ code, save: Array.from({ length: 1500 }, (_, i) => row(`m${i}`)) });
   assert.strictEqual(sheet.rows().length, 1501);
+});
+
+test('a sheet from before Place gets the column, and old rows stay lined up', () => {
+  const sheet = fakeSheet();
+  const code = sheet.code();
+  const cells = sheet.tab('Plan').cells;
+  cells.splice(0, cells.length, ['Date', 'Type', 'What', 'Note', 'Done', 'Id'], ['2027-01-01', 'Visit', 'Meena', 'after lunch', 'Yes', 'old1']);
+  sheet.post({ code, save: [row('new1', { place: 'Market Road' }), ['2027-01-01', 'Visit', 'Joseph', 'n', '', 'stale1']] });
+  assert.deepStrictEqual([...cells[0]], Core.HEAD);
+  assert.deepStrictEqual(sheet.rows().map((r) => [r[2], r[3], r[4], r[5], r[6]]), [
+    ['Meena', '', 'after lunch', 'Yes', 'old1'],
+    ['Ravi', 'Market Road', '', '', 'new1'],
+    ['Joseph', '', 'n', '', 'stale1'],
+  ]);
+  sheet.setup();
+  assert.strictEqual(cells[0].length, 7, 'the column is put in only once');
 });
 
 /* The whole way: phone → /api/sheet → script → sheet. */
@@ -115,7 +131,7 @@ test('the phone and the sheet, the whole way', async (t) => {
   up = true;
   await dad.link.send();
   assert.strictEqual(dad.link.status().waiting, 0);
-  assert.deepStrictEqual(sheet.rows().map((r) => r[4]), ['Yes', '']);
+  assert.deepStrictEqual(sheet.rows().map((r) => r[5]), ['Yes', '']);
   assert.strictEqual(sheet.notes()[0][1], 'changed');
 
   const newPhone = phone(sheet);
@@ -127,7 +143,7 @@ test('the phone and the sheet, the whole way', async (t) => {
 
   dad.change({ items: [item('a2')], days: {} });
   await dad.link.send();
-  assert.deepStrictEqual(sheet.rows().map((r) => r[5]), ['a2']);
+  assert.deepStrictEqual(sheet.rows().map((r) => r[6]), ['a2']);
   assert.strictEqual(sheet.notes().length, 0);
 });
 

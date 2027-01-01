@@ -1,5 +1,5 @@
 /* Keeps a copy of the app on the phone, so it opens without internet. Records are not kept here. */
-const CACHE = 'planner-v2';
+const CACHE = 'planner-v3';
 const FILES = ['./', 'index.html', 'styles.css', 'core.js', 'lock.js', 'sheet.js', 'signin.js', 'app.js', 'manifest.webmanifest', 'fonts/inter.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

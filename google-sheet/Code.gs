@@ -14,7 +14,7 @@
 const PLAN = 'Plan';
 const NOTES = 'Day Notes';
 const CONNECT = 'Connect';
-const HEAD = ['Date', 'Type', 'What', 'Note', 'Done', 'Id'];
+const HEAD = ['Date', 'Type', 'What', 'Place', 'Note', 'Done', 'Id'];
 const NOTE_HEAD = ['Date', 'Note for the day'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -49,7 +49,7 @@ function doPost(e) {
     if (code.length < 12 || tidy(ask.code) !== code) return reply({ ok: false, error: 'code' });
     const tab = planTab(ss);
     const notes = notesTab(ss);
-    keep(tab, ss, (ask.save || []).filter(good), ask.remove || []);
+    keep(tab, ss, (ask.save || []).map(widen).filter(good), ask.remove || []);
     keepDays(notes, ss, (ask.days || []).filter(goodDay));
     return reply(ask.all ? { ok: true, entries: readAll(tab, ss), days: readDays(notes, ss) } : { ok: true });
   } finally {
@@ -79,15 +79,26 @@ function newTab(ss, name) {
 
 function planTab(ss) {
   let tab = ss.getSheetByName(PLAN);
-  if (tab) return tab;
+  if (tab) return addPlace(tab);
   tab = newTab(ss, PLAN);
-  tab.getRange('A1:F1').setValues([HEAD]).setFontWeight('bold');
+  tab.getRange('A1:G1').setValues([HEAD]).setFontWeight('bold');
   tab.setFrozenRows(1);
   tab.getRange('A2:A').setNumberFormat('dd mmm yyyy');
-  tab.getRange('B2:F').setNumberFormat('@');
-  tab.setColumnWidth(3, 260);
-  tab.setColumnWidth(4, 320);
-  tab.setColumnWidth(6, 140);
+  tab.getRange('B2:G').setNumberFormat('@');
+  tab.setColumnWidth(3, 240);
+  tab.setColumnWidth(4, 200);
+  tab.setColumnWidth(5, 320);
+  tab.setColumnWidth(7, 140);
+  return tab;
+}
+
+/* A sheet made before there was a Place gets the column put in, moving nothing else out of its row. */
+function addPlace(tab) {
+  if (tab.getRange('D1').getDisplayValue() !== 'Note') return tab;
+  tab.insertColumnAfter(3);
+  tab.getRange('D1').setValues([['Place']]).setFontWeight('bold');
+  tab.getRange('D2:D').setNumberFormat('@');
+  tab.setColumnWidth(4, 200);
   return tab;
 }
 
@@ -105,10 +116,16 @@ function notesTab(ss) {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** A row is [date, Visit or Work, what, note, Yes or empty, id]. */
+/* A phone still running the app from before Place sends rows without it. */
+function widen(r) {
+  return Array.isArray(r) && r.length === HEAD.length - 1 ? r.slice(0, 3).concat('', r.slice(3)) : r;
+}
+
+/** A row is [date, Visit or Work, what, place, note, Yes or empty, id]. */
 function good(r) {
   return Array.isArray(r) && r.length === HEAD.length && DAY.test(r[0]) && (r[1] === 'Visit' || r[1] === 'Work') &&
-    String(r[2]).length >= 1 && String(r[2]).length <= 100 && String(r[3]).length <= 200 && (r[4] === 'Yes' || r[4] === '') && /^[\w-]{1,40}$/.test(r[5]);
+    String(r[2]).length >= 1 && String(r[2]).length <= 100 && String(r[3]).length <= 60 && String(r[4]).length <= 200 &&
+    (r[5] === 'Yes' || r[5] === '') && /^[\w-]{1,40}$/.test(r[6]);
 }
 
 /** A day's note is [date, text]. Empty text removes it. */
@@ -140,15 +157,15 @@ function keep(tab, ss, rows, gone) {
   const last = tab.getLastRow();
   const have = last > 1 ? tab.getRange(2, 1, last - 1, HEAD.length).getValues() : [];
   for (let i = have.length - 1; i >= 0; i--) {
-    if (!drop.has(String(have[i][5]))) continue;
+    if (!drop.has(String(have[i][6]))) continue;
     tab.deleteRow(i + 2);
     have.splice(i, 1);
   }
-  const at = new Map(have.map((r, i) => [String(r[5]), i]));
+  const at = new Map(have.map((r, i) => [String(r[6]), i]));
   const fresh = new Map();
   for (const row of rows) {
-    const i = at.get(row[5]);
-    if (i === undefined) fresh.set(row[5], safe(row));
+    const i = at.get(row[6]);
+    if (i === undefined) fresh.set(row[6], safe(row));
     else if (plain(ss, have[i]).join('\u0001') !== row.join('\u0001')) tab.getRange(i + 2, 1, 1, HEAD.length).setValues([safe(row)]);
   }
   append(tab, [...fresh.values()]);
@@ -175,7 +192,7 @@ function keepDays(tab, ss, days) {
 function readAll(tab, ss) {
   const last = tab.getLastRow();
   if (last < 2) return [];
-  return tab.getRange(2, 1, last - 1, HEAD.length).getValues().filter((r) => r[5] !== '').map((r) => plain(ss, r));
+  return tab.getRange(2, 1, last - 1, HEAD.length).getValues().filter((r) => r[6] !== '').map((r) => plain(ss, r));
 }
 
 function readDays(tab, ss) {

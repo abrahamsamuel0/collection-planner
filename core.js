@@ -29,6 +29,7 @@
   /* ---------- words ---------- */
 
   const TITLE_MAX = 100;
+  const PLACE_MAX = 60;
   const NOTE_MAX = 200;
   const DAY_NOTE_MAX = 1000;
   /** At most `max` characters, never cutting one character in half. */
@@ -43,6 +44,7 @@
   const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const cleanTitle = (s) => short(oneLine(s), TITLE_MAX);
   const cleanNote = (s) => short(oneLine(s), NOTE_MAX);
+  const cleanPlace = (s) => short(oneLine(s), PLACE_MAX);
   /** The note for a day keeps its lines. */
   const cleanDayNote = (s) => short(String(s || '').replace(/\r\n?/g, '\n').trim(), DAY_NOTE_MAX);
   /** Two spellings that differ only in capitals are the same name. */
@@ -87,6 +89,12 @@
     return [...seen.values()];
   }
 
+  /** Where this name was last visited, if a place was ever written. */
+  function lastPlace(items, name) {
+    const found = [...items].sort((a, b) => b.at - a.at).find((i) => i.kind === 'visit' && i.place && keyOf(i.title) === keyOf(name));
+    return found ? found.place : '';
+  }
+
   /* ---------- what is kept ---------- */
 
   const KEY = 'planner-v1';
@@ -102,7 +110,7 @@
     const id = String(r.id || '');
     const title = cleanTitle(r.title);
     if (!title || !validDate(date) || !/^[\w-]{1,40}$/.test(id)) return null;
-    return { id, kind: r.kind, date, title, note: cleanNote(r.note), done: !!r.done, at: Number(r.at) || 0 };
+    return { id, kind: r.kind, date, title, place: cleanPlace(r.place), note: cleanNote(r.note), done: !!r.done, at: Number(r.at) || 0 };
   }
 
   /** Day notes from anywhere: only real days with something written. */
@@ -153,9 +161,9 @@
 
   /* ---------- the Google Sheet's rows, and the CSV copy, which look the same ---------- */
 
-  const HEAD = ['Date', 'Type', 'What', 'Note', 'Done', 'Id'];
-  const toRow = (i) => [i.date, TYPES[i.kind], i.title, i.note, i.done ? 'Yes' : '', i.id];
-  const fromRow = ([date, type, title, note, done, id], at) => cleanItem({ date, kind: kindOf(type), title, note, done: String(done).trim().toLowerCase() === 'yes', id, at });
+  const HEAD = ['Date', 'Type', 'What', 'Place', 'Note', 'Done', 'Id'];
+  const toRow = (i) => [i.date, TYPES[i.kind], i.title, i.place || '', i.note, i.done ? 'Yes' : '', i.id];
+  const fromRow = ([date, type, title, place, note, done, id], at) => cleanItem({ date, kind: kindOf(type), title, place, note, done: String(done).trim().toLowerCase() === 'yes', id, at });
   /* The sheet keeps no time of writing: a lower row counts as the later one. */
   const fromRows = (rows) => rows.map((r, n) => fromRow(r, n + 1)).filter(Boolean);
 
@@ -169,7 +177,7 @@
   /** One file with everything: each day's note first, then that day's visits and work. */
   function toCsv(book) {
     const rows = [
-      ...Object.entries(book.days).map(([date, text]) => ({ date, at: -1, line: [date, 'Day note', '', text, '', ''] })),
+      ...Object.entries(book.days).map(([date, text]) => ({ date, at: -1, line: [date, 'Day note', '', '', text, '', ''] })),
       ...book.items.map((i) => ({ date: i.date, at: i.at, line: toRow(i) })),
     ].sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at);
     return '\ufeff' + [HEAD, ...rows.map((r) => r.line)].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
@@ -226,11 +234,12 @@
         else skipped++;
         continue;
       }
-      const line = [date, get('type'), get('what'), get('note'), get('done'), get('id')];
-      if (!line[5]) {
-        const key = line.slice(0, 4).join('|');
+      const line = [date, get('type'), get('what'), get('place'), get('note'), get('done'), get('id')];
+      if (!line[6]) {
+        // The place counts only when written, so that copies from before it existed keep the same ids.
+        const key = [date, get('type'), get('what'), get('note'), get('place')].filter((v, n) => n < 4 || v).join('|');
         seen.set(key, (seen.get(key) || 0) + 1);
-        line[5] = hashId(`${key}|${seen.get(key)}`);
+        line[6] = hashId(`${key}|${seen.get(key)}`);
       }
       const item = fromRow(line, index + 1);
       if (item) items.push(item); else skipped++;
@@ -253,7 +262,7 @@
     return { days, added: added.length };
   }
 
-  const core = { MONTHS, WEEKDAYS, ymd, fromYmd, validDate, daysAgo, addDays, longDay, dayName, TITLE_MAX, NOTE_MAX, DAY_NOTE_MAX, cleanTitle, cleanNote, cleanDayNote, keyOf, setDayNote, cleanDays, TYPES, forDay, leftOver, coming, names, KEY, emptyBook, APP_NAME, cleanName, readBook, writeBook, newId, HEAD, toRow, fromRows, toCsv, fromCsv, merge, mergeDays };
+  const core = { MONTHS, WEEKDAYS, ymd, fromYmd, validDate, daysAgo, addDays, longDay, dayName, TITLE_MAX, PLACE_MAX, NOTE_MAX, DAY_NOTE_MAX, cleanTitle, cleanPlace, cleanNote, cleanDayNote, keyOf, setDayNote, cleanDays, TYPES, forDay, leftOver, coming, names, lastPlace, KEY, emptyBook, APP_NAME, cleanName, readBook, writeBook, newId, HEAD, toRow, fromRows, toCsv, fromCsv, merge, mergeDays };
   if (typeof module !== 'undefined' && module.exports) module.exports = core;
   else root.Core = core;
 })(this);

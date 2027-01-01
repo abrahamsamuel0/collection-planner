@@ -28,7 +28,7 @@
     };
     const count = (s) => Object.keys(s.save).length + Object.keys(s.remove).length + Object.keys(s.days).length;
     const soon = () => { clearTimeout(timer); timer = setTimeout(send, QUIET); };
-    const differs = (a, b) => ['date', 'kind', 'title', 'note', 'done'].some((f) => a[f] !== b[f]);
+    const differs = (a, b) => ['date', 'kind', 'title', 'place', 'note', 'done'].some((f) => a[f] !== b[f]);
 
     /** Notes what changed between two books. */
     function note(before, after) {

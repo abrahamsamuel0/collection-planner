@@ -3,7 +3,8 @@
 A very simple planner: whom to visit today, what work to finish, and a note for the day. No money in it. The companion to
 [My Daily Kanakku](https://github.com/abrahamsamuel0/dad-expense-tracker), in blue, with the same sign-in and PIN.
 
-- **Add visit**: whom to go and see, with a note if wanted. Names used before can be pressed instead of typed.
+- **Add visit**: whom to go and see, with the place and a note if wanted. Names used before can be pressed instead of
+  typed, and the place last written for them comes along.
 - **Add work**: anything to finish that day.
 - A round circle beside each line ticks it off. The card at the top says what is left.
 - **Note for today**: free text. It saves as it is typed.
@@ -47,7 +48,7 @@ In Google Cloud, **Google Auth Platform → Clients**, open the client the expen
 On the phone, and with the sheet connected also in the Google Sheet. The phone is the main book: it works without
 internet and sends changes when there is internet. Typing into the sheet does not change the phone.
 
-- **Plan**: Date, Type (Visit or Work), What, Note, Done, Id (one row for each line)
+- **Plan**: Date, Type (Visit or Work), What, Place, Note, Done, Id (one row for each line)
 - **Day Notes**: Date, Note (one row for each day that has a note)
 
 **Help → Send a copy** makes a CSV file of everything, and **Help → Bring back a copy** puts it back.

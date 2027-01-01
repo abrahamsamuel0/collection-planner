@@ -1,7 +1,7 @@
 /* The screens. One thing at a time, big buttons, and a word beside every picture. */
 (function () {
   'use strict';
-  const { MONTHS, WEEKDAYS, ymd, fromYmd, validDate, daysAgo, addDays, longDay, dayName, TITLE_MAX, NOTE_MAX, DAY_NOTE_MAX, cleanTitle, cleanNote, keyOf, setDayNote, cleanDays, forDay, leftOver, coming, names, KEY, readBook, writeBook, newId, toRow, fromRows, toCsv, fromCsv, merge, mergeDays, APP_NAME, cleanName } = window.Core;
+  const { MONTHS, WEEKDAYS, ymd, fromYmd, validDate, daysAgo, addDays, longDay, dayName, TITLE_MAX, PLACE_MAX, NOTE_MAX, DAY_NOTE_MAX, cleanTitle, cleanPlace, cleanNote, keyOf, setDayNote, cleanDays, forDay, leftOver, coming, names, lastPlace, KEY, readBook, writeBook, newId, toRow, fromRows, toCsv, fromCsv, merge, mergeDays, APP_NAME, cleanName } = window.Core;
 
   const ICONS = {
     back: '<path d="m15 18-6-6 6-6"/>',
@@ -37,7 +37,7 @@
   let { book, canSave, damaged } = readBook(storage);
   const appName = () => book.name || APP_NAME;
   /** True while something is being typed: drawing again would close the keyboard. */
-  const typing = () => ['code', 'appname', 'daynote', 'title', 'itemnote'].includes(document.activeElement?.id);
+  const typing = () => ['code', 'appname', 'daynote', 'title', 'place', 'itemnote'].includes(document.activeElement?.id);
 
   /* ---------- moving between screens. The phone's own Back button works too. ---------- */
 
@@ -155,7 +155,7 @@
   const find = (id) => book.items.find((i) => i.id === id);
   const change = (id, more) => commit({ ...book, items: book.items.map((i) => (i.id === id ? { ...i, ...more } : i)) });
   const remove = (id) => commit({ ...book, items: book.items.filter((i) => i.id !== id) });
-  const newDraft = (kind, date) => ({ kind, date, title: '', note: '' });
+  const newDraft = (kind, date) => ({ kind, date, title: '', place: '', note: '' });
 
   /** Keeps what is on the form. Says why not, and returns false, if there is nothing to keep. */
   function save(draft) {
@@ -165,7 +165,7 @@
       return false;
     }
     const old = draft.id ? find(draft.id) : null;
-    const item = { id: draft.id || newId(find), kind: draft.kind, date: draft.date, title, note: cleanNote(draft.note), done: old ? old.done : false, at: old ? old.at : Date.now() };
+    const item = { id: draft.id || newId(find), kind: draft.kind, date: draft.date, title, place: cleanPlace(draft.place), note: cleanNote(draft.note), done: old ? old.done : false, at: old ? old.at : Date.now() };
     const items = old ? book.items.map((i) => (i.id === item.id ? item : i)) : [...book.items, item];
     const ok = commit({ ...book, items });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -192,13 +192,16 @@
     return '';
   };
 
+  /** The place of a visit, on its own line under the name. */
+  const where = (i) => (i.place ? `<span class="p">${icon('visit', 15)}<span>${esc(i.place)}</span></span>` : '');
+
   /** A line of the plan: a circle to tick it off, and the words, which open it. */
   const row = (i, showDay) => {
     const under = [showDay ? `${KINDS[i.kind].one} · ${dayName(i.date)}` : '', i.note].filter(Boolean).join(' · ');
     return `<li class="item${i.done ? ' done' : ''}">
       <button type="button" class="tick" data-act="tick" data-id="${esc(i.id)}" aria-pressed="${i.done}" aria-label="Done: ${esc(i.title)}">${icon('check', 24)}</button>
       <button type="button" class="rowbtn" data-act="detail" data-id="${esc(i.id)}">
-        <span class="grow"><span class="t">${esc(i.title)}</span>${under ? `<span class="s">${esc(under)}</span>` : ''}</span>
+        <span class="grow"><span class="t">${esc(i.title)}</span>${where(i)}${under ? `<span class="s">${esc(under)}</span>` : ''}</span>
         <span class="go">${icon('next', 18)}</span>
       </button>
     </li>`;
@@ -298,6 +301,7 @@
         <input type="date" id="date" class="field" aria-label="Pick the day" value="${draft.date}"${other ? '' : ' hidden'}>
         ${draft.kind === 'visit' ? `<div class="chips" id="chips">${chips(draft)}</div>` : ''}
         <input class="field" id="title" maxlength="${TITLE_MAX}" aria-label="${words.ask}" placeholder="${words.field}" autocomplete="off" autocapitalize="${draft.kind === 'visit' ? 'words' : 'sentences'}" enterkeyhint="done" value="${esc(draft.title)}">
+        ${draft.kind === 'visit' ? `<input class="field" id="place" maxlength="${PLACE_MAX}" aria-label="Place, if you want" placeholder="Place, if you want" autocomplete="off" autocapitalize="words" enterkeyhint="done" value="${esc(draft.place)}">` : ''}
         <textarea class="field area" id="itemnote" rows="2" maxlength="${NOTE_MAX}" aria-label="Note" placeholder="Note, if you want. ${words.example}">${esc(draft.note)}</textarea>
         <p class="err" id="err" role="alert"></p>
         <button type="button" class="btn accent big-btn" data-act="save">${icon('check', 22)}Save</button>
@@ -314,6 +318,7 @@
         <section class="card one">
           <span class="dot">${icon(i.done ? 'check' : i.kind, 36)}</span>
           <p class="said">${esc(i.title)}</p>
+          ${where(i)}
           ${i.note ? `<p class="mut">${esc(i.note)}</p>` : ''}
           <p class="mut">${dayName(i.date)} · ${i.done ? 'Done' : 'Not done yet'}</p>
         </section>
@@ -330,6 +335,7 @@
         ${head('Remove this?')}
         <section class="card one">
           <p class="said">${esc(i.title)}</p>
+          ${where(i)}
           <p class="mut">${KINDS[i.kind].one} · ${dayName(i.date)}</p>
         </section>
         <button type="button" class="btn pri big-btn" data-act="back">No, keep it</button>
@@ -343,7 +349,7 @@
         ${head('How to use')}
         <section class="card">
           <ol class="steps">
-            <li>Someone to go and see? Press <b>Add visit</b>.</li>
+            <li>Someone to go and see? Press <b>Add visit</b>. The place can be written too.</li>
             <li>Something to finish? Press <b>Add work</b>.</li>
             <li>Finished one? Press the round circle beside it.</li>
             <li>Anything else to remember? Write it in <b>Note for today</b>. It saves by itself.</li>
@@ -444,6 +450,12 @@
       const { draft } = top();
       draft.title = b.dataset.name;
       document.getElementById('title').value = draft.title;
+      // The place last written for this name comes along. A place typed by hand is left as it is.
+      if (!draft.place || draft.placeFilled) {
+        draft.place = lastPlace(book.items, draft.title);
+        draft.placeFilled = !!draft.place;
+        document.getElementById('place').value = draft.place;
+      }
       document.getElementById('err').textContent = '';
       document.getElementById('chips').innerHTML = chips(draft);
     },
@@ -467,8 +479,8 @@
     },
     detail: (b) => open({ name: 'detail', id: b.dataset.id }),
     edit: () => {
-      const { id, kind, date, title, note } = find(top().id);
-      open({ name: 'form', draft: { id, kind, date, title, note } });
+      const { id, kind, date, title, place, note } = find(top().id);
+      open({ name: 'form', draft: { id, kind, date, title, place, note } });
     },
     move: (b) => {
       change(top().id, { date: b.dataset.date });
@@ -544,6 +556,7 @@
       document.getElementById('daynote-state').textContent = ok ? 'Saved' : 'Not saved on this phone';
     }
     if (input.id === 'itemnote') top().draft.note = input.value;
+    if (input.id === 'place') Object.assign(top().draft, { place: input.value, placeFilled: false });
     if (input.id === 'title') {
       const { draft } = top();
       draft.title = input.value;
@@ -581,7 +594,7 @@
   addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.id === 'code') return app.querySelector('[data-act="connect"]').click();
     if (e.key === 'Enter' && e.target.id === 'appname') return app.querySelector('[data-act="rename"]').click();
-    if (e.key === 'Enter' && e.target.id === 'title' && !e.isComposing) return app.querySelector('[data-act="save"]').click();
+    if (e.key === 'Enter' && ['title', 'place'].includes(e.target.id) && !e.isComposing) return app.querySelector('[data-act="save"]').click();
     if (lock.locked || e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
     if (e.key === 'Escape') return back();
   });

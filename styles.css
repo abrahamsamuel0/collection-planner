@@ -87,6 +87,11 @@ svg { flex: none; }
 .grow { flex: 1; min-width: 0; }
 .rowbtn .t, .rowbtn .s { display: block; overflow-wrap: anywhere; }
 .rowbtn .s { color: var(--muted); font-size: 0.9rem; }
+.p { display: flex; align-items: flex-start; gap: 5px; color: var(--accent-text); font-size: 0.95rem; overflow-wrap: anywhere; }
+.p svg { margin-top: 0.22em; }
+.p > span { min-width: 0; }
+.card.one .p { font-size: 1.125rem; }
+.item.done .p { color: var(--muted); }
 .go { display: flex; color: var(--muted); margin-right: -4px; }
 .tick { flex: none; width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 2px solid #7f8db3; border-radius: 50%; background: var(--surface); color: transparent; }
 .tick[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -119,7 +124,7 @@ svg { flex: none; }
 .chips:empty { display: none; }
 .chip { min-height: 46px; max-width: 100%; padding: 8px 18px; border: 2px solid var(--surface); border-radius: 99px; background: var(--surface); line-height: 1.25; overflow-wrap: anywhere; }
 .chip[aria-pressed='true'] { border-color: var(--accent); }
-.s-form #title, .s-form .area { border-color: #9fb0d6; }
+.s-form #title, .s-form #place, .s-form .area { border-color: #9fb0d6; }
 
 /* notes */
 .area { min-height: 96px; padding: 12px 16px; line-height: 1.5; text-align: left; resize: vertical; field-sizing: content; font-family: var(--body); font-weight: 300; }

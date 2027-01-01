@@ -32,11 +32,12 @@ function fakeSheet() {
       setFrozenRows() {},
       setColumnWidth() {},
       deleteRow(r) { cells.splice(r - 1, 1); max--; },
+      insertColumnAfter(c) { cells.forEach((line) => line.splice(c, 0, '')); },
       getRange(a, b, rows = 1, cols = 1) {
         let r = a;
         let c = b;
         if (typeof a === 'string') {
-          const m = /^([A-F])(\d+)(?::([A-F])(\d*))?$/.exec(a);
+          const m = /^([A-G])(\d+)(?::([A-G])(\d*))?$/.exec(a);
           r = Number(m[2]);
           c = column(m[1]);
           cols = m[3] ? column(m[3]) - c + 1 : 1;

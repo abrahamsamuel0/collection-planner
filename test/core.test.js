@@ -7,7 +7,7 @@ const box = (start = {}) => {
   const kept = new Map(Object.entries(start));
   return { kept, getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
 };
-const item = (id, more) => ({ id, kind: 'visit', date: '2027-01-01', title: 'Ravi Stores', note: '', done: false, at: 1, ...more });
+const item = (id, more) => ({ id, kind: 'visit', date: '2027-01-01', title: 'Ravi Stores', place: '', note: '', done: false, at: 1, ...more });
 
 test('a day keeps the order written, and ticking does not move a line', () => {
   const items = [item('b', { at: 2, done: true }), item('a', { at: 1 }), item('c', { at: 3, kind: 'work', title: 'Current bill' }), item('d', { date: '2027-01-02' })];
@@ -28,6 +28,12 @@ test('what was not finished earlier, and what is coming', () => {
 test('names are offered once, latest first, and only from visits', () => {
   const items = [item('a', { title: 'Meena', at: 1 }), item('b', { title: 'ravi', at: 2 }), item('c', { title: 'Ravi', at: 3 }), item('d', { kind: 'work', title: 'Bank', at: 4 })];
   assert.deepEqual(C.names(items), ['Ravi', 'Meena']);
+});
+
+test('the place last written for a name is remembered', () => {
+  const items = [item('a', { place: 'Old Road', at: 1 }), item('b', { title: 'ravi stores', place: 'Market Road', at: 2 }), item('c', { at: 3 }), item('d', { kind: 'work', place: 'Bank', at: 4 })];
+  assert.equal(C.lastPlace(items, 'Ravi Stores'), 'Market Road');
+  assert.equal(C.lastPlace(items, 'Meena'), '');
 });
 
 test('day names', () => {
@@ -59,13 +65,13 @@ test('what is saved comes back, and damaged data is put aside first', () => {
 });
 
 test('a copy file brings back everything, once', () => {
-  const book = { ...C.emptyBook(), items: [item('a', { title: '=SUM(A1)', note: 'take "the file", and receipt', done: true }), item('b', { kind: 'work', title: 'രവിയെ വിളിക്കുക', date: '2026-12-31' })], days: { '2027-01-01': 'Rain.\nShop closed.', '2026-12-30': '- nothing today' } };
+  const book = { ...C.emptyBook(), items: [item('a', { title: '=SUM(A1)', place: '=Market Road', note: 'take "the file", and receipt', done: true }), item('b', { kind: 'work', title: 'രവിയെ വിളിക്കുക', date: '2026-12-31' })], days: { '2027-01-01': 'Rain.\nShop closed.', '2026-12-30': '- nothing today' } };
   const csv = C.toCsv(book);
   assert.ok(!/(^|,)=SUM/m.test(csv), 'typed text is not left to run as a formula');
   const found = C.fromCsv(csv);
   assert.equal(found.skipped, 0);
   assert.deepEqual(found.days, book.days);
-  const byId = (list) => list.map((i) => [i.id, i.kind, i.date, i.title, i.note, i.done]).sort();
+  const byId = (list) => list.map((i) => [i.id, i.kind, i.date, i.title, i.place, i.note, i.done]).sort();
   assert.deepEqual(byId(found.items), byId(book.items));
   assert.equal(C.merge(book.items, found.items).added, 0);
   assert.equal(C.mergeDays(book.days, found.days).added, 0);
@@ -74,5 +80,6 @@ test('a copy file brings back everything, once', () => {
 test('takes rows typed by hand, and refuses the expense book', () => {
   const found = C.fromCsv('Date,Type,What,Note,Done,Id\n02/01/2027,visit,Meena,,,\n');
   assert.deepEqual(found.items.map((i) => [i.date, i.kind, i.title, i.done]), [['2027-01-02', 'visit', 'Meena', false]]);
+  assert.equal(found.items[0].place, '', 'a copy made before places existed still comes back');
   assert.throws(() => C.fromCsv('Date,Type,For,Amount,Note,Id\n2027-01-01,Got,Salary,5,,x\n'), /not a My Collection Planner/);
 });
