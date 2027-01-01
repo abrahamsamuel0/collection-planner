@@ -1,11 +1,13 @@
-# My Daily Collection
+# My Collection Planner
 
-A very simple book of daily collections, with a note for each day. The companion to
+A very simple planner: whom to visit today, what work to finish, and a note for the day. No money in it. The companion to
 [My Daily Kanakku](https://github.com/abrahamsamuel0/dad-expense-tracker), in blue, with the same sign-in and PIN.
 
-- One big button: **Add collection**. Large number keys, the amount also in words, then who gave it. Saved.
-- **Note for today**: free text for the day. It saves as it is typed. Notes for earlier days can be added too.
-- Records by day, week, month or all, and by person.
+- **Add visit**: whom to go and see, with a note if wanted. Names used before can be pressed instead of typed.
+- **Add work**: anything to finish that day.
+- A round circle beside each line ticks it off. The card at the top says what is left.
+- **Note for today**: free text. It saves as it is typed.
+- Plan tomorrow or any later day. What was not finished stays on the first screen until it is done or moved to today.
 - Google sign-in once on each phone, then a 4-number PIN on every opening.
 - Opens without internet once it has been opened once.
 
@@ -16,7 +18,7 @@ A very simple book of daily collections, with a note for each day. The companion
 In the **Collection Planner** Google Sheet:
 
 1. **Extensions → Apps Script**, replace everything with [`google-sheet/Code.gs`](google-sheet/Code.gs), save.
-2. Choose **setup** at the top, press **Run**, and allow what Google asks. The tabs **Collections**, **Day Notes** and
+2. Choose **setup** at the top, press **Run**, and allow what Google asks. The tabs **Plan**, **Day Notes** and
    **Connect** appear.
 3. **Deploy → New deployment → Web app**. Execute as **Me**, who has access **Anyone**. Copy the address ending in `/exec`.
 
@@ -36,16 +38,16 @@ In Google Cloud, **Google Auth Platform → Clients**, open the client the expen
 
 1. Open <https://mydailycollection.vercel.app>. **Android (Chrome):** menu **⋮ → Add to Home screen**.
    **iPhone (Safari):** **Share → Add to Home Screen**.
-2. Open it from the **My Collection** icon, sign in with Google, and make the PIN (it can be the same 4 numbers as the
+2. Open it from the **My Planner** icon, sign in with Google, and make the PIN (it can be the same 4 numbers as the
    expense app; each app keeps its own).
 3. **Help → Family sheet**, type the code from the sheet's **Connect** tab, **Connect**.
 
-## Where the records are
+## Where the plan is kept
 
 On the phone, and with the sheet connected also in the Google Sheet. The phone is the main book: it works without
 internet and sends changes when there is internet. Typing into the sheet does not change the phone.
 
-- **Collections**: Date, Name, Amount, Note, Id (one row for each collection)
+- **Plan**: Date, Type (Visit or Work), What, Note, Done, Id (one row for each line)
 - **Day Notes**: Date, Note (one row for each day that has a note)
 
 **Help → Send a copy** makes a CSV file of everything, and **Help → Bring back a copy** puts it back.
@@ -70,7 +72,7 @@ Plain HTML, CSS and JavaScript. No packages to install.
 
 ```bash
 python3 -m http.server      # then open http://localhost:8000 (no Google sign-in there)
-node --test                 # checks the sums, sign-in and the sheet
+node --test                 # checks the plan, sign-in and the sheet
 ```
 
 The Inter font in `fonts/` is under the SIL Open Font License (`fonts/LICENSE.txt`). The icons are from

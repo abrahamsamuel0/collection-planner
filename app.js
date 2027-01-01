@@ -1,7 +1,7 @@
 /* The screens. One thing at a time, big buttons, and a word beside every picture. */
 (function () {
   'use strict';
-  const { MAX_DIGITS, inr, rupeeWords, MONTHS, WEEKDAYS, ymd, fromYmd, validDate, daysAgo, addDays, weekStart, dayName, WHO_MAX, NOTE_MAX, DAY_NOTE_MAX, cleanWho, cleanNote, keyOf, setDayNote, cleanDays, totals, newestFirst, byPerson, names, pickEntries, KEY, readBook, writeBook, newId, toRow, fromRows, toCsv, fromCsv, merge, mergeDays, APP_NAME, cleanName } = window.Core;
+  const { MONTHS, WEEKDAYS, ymd, fromYmd, validDate, daysAgo, addDays, longDay, dayName, TITLE_MAX, NOTE_MAX, DAY_NOTE_MAX, cleanTitle, cleanNote, keyOf, setDayNote, cleanDays, forDay, leftOver, coming, names, KEY, readBook, writeBook, newId, toRow, fromRows, toCsv, fromCsv, merge, mergeDays, APP_NAME, cleanName } = window.Core;
 
   const ICONS = {
     back: '<path d="m15 18-6-6 6-6"/>',
@@ -15,13 +15,18 @@
     cal: '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>',
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/>',
     upload: '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
-    rupee: '<path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3a5 5 0 0 0 0-10"/>',
+    visit: '<path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    work: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
   };
   const icon = (name, size = 24) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
-  /** Lets the style sheet shrink a long amount to fit on one line. */
-  const fit = (n) => `style="--len:${Math.max(5, inr(n).length)}"`;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const times = (n) => (n === 1 ? '1 collection' : `${n} collections`);
+
+  /** The words for each kind of line. */
+  const KINDS = {
+    visit: { card: 'To visit', add: 'Add visit', ask: 'Whom to visit?', one: 'Visit', none: 'Nobody to visit yet.', field: 'Name of person or shop', example: 'For example: collect the papers', missing: 'First type the name.' },
+    work: { card: 'Work to do', add: 'Add work', ask: 'What work?', one: 'Work', none: 'No work written yet.', field: 'For example: pay the current bill', example: 'For example: before 5 o’clock', missing: 'First type the work.' },
+  };
+  const counted = (visit, work) => [visit ? `${visit} to visit` : '', work ? `${work} work` : ''].filter(Boolean).join(' · ');
 
   const app = document.getElementById('app');
   const toastBox = document.getElementById('toast');
@@ -32,7 +37,7 @@
   let { book, canSave, damaged } = readBook(storage);
   const appName = () => book.name || APP_NAME;
   /** True while something is being typed: drawing again would close the keyboard. */
-  const typing = () => ['code', 'appname', 'daynote', 'who', 'note'].includes(document.activeElement?.id);
+  const typing = () => ['code', 'appname', 'daynote', 'title', 'itemnote'].includes(document.activeElement?.id);
 
   /* ---------- moving between screens. The phone's own Back button works too. ---------- */
 
@@ -41,8 +46,6 @@
   let shownAt = 0;
   let drawnDay = '';
   let moving = false;
-  /** What to do once the Home screen is reached again. */
-  let afterHome = null;
   const top = () => stack[stack.length - 1];
 
   try { history.replaceState({ d: 0 }, ''); } catch { useHistory = false; }
@@ -51,16 +54,9 @@
     if (useHistory) try { history.pushState({ d: stack.length - 1 }, ''); } catch { useHistory = false; }
     render();
   }
-  function swap(screen) { stack[stack.length - 1] = screen; render(); }
-  function arrived() {
-    if (stack.length !== 1 || !afterHome) return;
-    const then = afterHome;
-    afterHome = null;
-    then();
-  }
   function backBy(n) {
     n = Math.min(n, stack.length - 1);
-    if (!n) { render(); return arrived(); }
+    if (!n) return render();
     if (useHistory) {
       moving = true;
       setTimeout(() => { moving = false; }, 800);
@@ -68,20 +64,15 @@
     }
     stack.length -= n;
     render();
-    arrived();
   }
-  const back = () => backBy(top().name === 'saved' ? stack.length - 1 : 1);
+  const back = () => backBy(1);
   const goHome = () => backBy(stack.length - 1);
   addEventListener('popstate', (e) => {
     moving = false;
     const depth = (e.state && e.state.d) || 0;
     if (depth >= stack.length) return history.go(-depth);
-    const wasSaved = top().name === 'saved';
     stack.length = depth + 1;
-    // Back from "Saved" goes all the way home, not into the finished steps.
-    if (wasSaved && depth) return history.go(-depth);
     render();
-    arrived();
   });
 
   /* ---------- keeping records ---------- */
@@ -105,7 +96,7 @@
   const link = window.createSheetLink({
     storage,
     post,
-    rows: (ids) => (ids ? book.entries.filter((e) => ids.includes(e.id)) : book.entries).map(toRow),
+    rows: (ids) => (ids ? book.items.filter((i) => ids.includes(i.id)) : book.items).map(toRow),
     dayRows: (dates) => (dates || Object.keys(book.days)).map((date) => [date, book.days[date] || '']),
     onStatus: () => { if (top().name === 'help' && !typing()) render(true); },
   });
@@ -135,10 +126,10 @@
       button.textContent = 'Connect';
       return say(SHEET_ERRORS[result.error] || 'The sheet did not answer. Please try again.');
     }
-    const next = merge(book.entries, fromRows(result.rows));
+    const next = merge(book.items, fromRows(result.rows));
     const notes = mergeDays(book.days, cleanDays(result.days));
-    if (next.added || notes.added) commit({ ...book, entries: next.entries, days: notes.days }, true);
-    toast(next.added ? `Connected. ${times(next.added)} brought from the sheet.` : 'Connected to the family sheet.');
+    if (next.added || notes.added) commit({ ...book, items: next.items, days: notes.days }, true);
+    toast(next.added ? `Connected. ${next.added} lines brought from the sheet.` : 'Connected to the family sheet.');
     if (top().name === 'help') render(true);
   }
 
@@ -149,7 +140,7 @@
     if (s.connected && !s.rejected) {
       inside = s.waiting
         ? `<p class="mut">${s.waiting === 1 ? '1 change is' : `${s.waiting} changes are`} waiting to be sent. This happens by itself when there is internet.</p>`
-        : '<p class="mut">Connected. Every collection and note is also in the Google Sheet.</p>';
+        : '<p class="mut">Connected. The plan and the notes are also in the Google Sheet.</p>';
     } else {
       inside = `<p class="mut">${s.rejected ? 'The sheet no longer takes the old code. Type the new one.' : 'Family does this once: type the connect code from the Google Sheet.'}</p>
         <input class="field" id="code" aria-label="Connect code" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="20">
@@ -159,23 +150,27 @@
     return `<section class="card"><h2>Family sheet</h2>${inside}</section>`;
   }
 
-  const find = (id) => book.entries.find((e) => e.id === id);
-  const without = (id) => ({ ...book, entries: book.entries.filter((e) => e.id !== id) });
-  /** A draft's day is 'today', 'yesterday', or a date. */
-  const dateOf = (day) => (day === 'today' ? daysAgo(0) : day === 'yesterday' ? daysAgo(1) : day);
-  const dayOf = (date) => (date === daysAgo(0) ? 'today' : date === daysAgo(1) ? 'yesterday' : date);
-  const newDraft = (day = 'today') => ({ digits: '', day, who: '', note: '' });
+  /* ---------- changing the plan ---------- */
 
-  function save(draft, who) {
+  const find = (id) => book.items.find((i) => i.id === id);
+  const change = (id, more) => commit({ ...book, items: book.items.map((i) => (i.id === id ? { ...i, ...more } : i)) });
+  const remove = (id) => commit({ ...book, items: book.items.filter((i) => i.id !== id) });
+  const newDraft = (kind, date) => ({ kind, date, title: '', note: '' });
+
+  /** Keeps what is on the form. Says why not, and returns false, if there is nothing to keep. */
+  function save(draft) {
+    const title = cleanTitle(draft.title);
+    if (!title) {
+      document.getElementById('err').textContent = KINDS[draft.kind].missing;
+      return false;
+    }
     const old = draft.id ? find(draft.id) : null;
-    const known = names(book.entries).find((n) => keyOf(n) === keyOf(who));
-    const entry = { id: draft.id || newId(find), amount: Number(draft.digits), who: known || cleanWho(who), date: dateOf(draft.day), note: draft.note || '', at: old ? old.at : Date.now() };
-    const entries = old ? book.entries.map((e) => (e.id === entry.id ? entry : e)) : [...book.entries, entry];
-    const ok = commit({ ...book, entries });
-    draft.id = entry.id;
+    const item = { id: draft.id || newId(find), kind: draft.kind, date: draft.date, title, note: cleanNote(draft.note), done: old ? old.done : false, at: old ? old.at : Date.now() };
+    const items = old ? book.items.map((i) => (i.id === item.id ? item : i)) : [...book.items, item];
+    const ok = commit({ ...book, items });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    if (navigator.vibrate) try { navigator.vibrate(40); } catch {}
-    swap({ name: 'saved', id: entry.id, ok, changed: !!old, day: draft.day });
+    toast(ok ? `Saved for ${dayName(item.date)}.` : 'This phone could not save it. Please ask your family for help.');
+    return true;
   }
 
   function toast(message) {
@@ -187,64 +182,57 @@
 
   /* ---------- pieces used on more than one screen ---------- */
 
-  const head = (title, sub = '') => `
+  const head = (title) => `
     <header class="top"><button type="button" class="btn back" data-act="back">${icon('back')}Back</button></header>
-    <h1 tabindex="-1">${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}`;
+    <h1 tabindex="-1">${title}</h1>`;
 
   const warning = () => {
-    if (!canSave) return '<p class="notice" role="alert">This phone is not saving your records. Please ask your family for help.</p>';
-    if (damaged) return '<p class="notice" role="alert">Some old records could not be read. They are kept aside. Please ask your family for help.</p>';
+    if (!canSave) return '<p class="notice" role="alert">This phone is not saving your plan. Please ask your family for help.</p>';
+    if (damaged) return '<p class="notice" role="alert">Some old lines could not be read. They are kept aside. Please ask your family for help.</p>';
     return '';
   };
 
-  const TONES = ['sky', 'indigo', 'ice', 'steel'];
-  const tone = (who) => TONES[Array.from(keyOf(who)).reduce((n, c) => n + c.codePointAt(0), 0) % TONES.length];
-  /** A round mark with the first letter of the name. */
-  const avatar = (who) => `<span class="dot ${tone(who)}" aria-hidden="true">${who ? esc(Array.from(who)[0].toUpperCase()) : icon('rupee', 22)}</span>`;
+  /** A line of the plan: a circle to tick it off, and the words, which open it. */
+  const row = (i, showDay) => {
+    const under = [showDay ? `${KINDS[i.kind].one} · ${dayName(i.date)}` : '', i.note].filter(Boolean).join(' · ');
+    return `<li class="item${i.done ? ' done' : ''}">
+      <button type="button" class="tick" data-act="tick" data-id="${esc(i.id)}" aria-pressed="${i.done}" aria-label="Done: ${esc(i.title)}">${icon('check', 24)}</button>
+      <button type="button" class="rowbtn" data-act="detail" data-id="${esc(i.id)}">
+        <span class="grow"><span class="t">${esc(i.title)}</span>${under ? `<span class="s">${esc(under)}</span>` : ''}</span>
+        <span class="go">${icon('next', 18)}</span>
+      </button>
+    </li>`;
+  };
 
-  const row = (e) => `<li><button type="button" class="rowbtn" data-act="detail" data-id="${esc(e.id)}">
-      ${avatar(e.who)}
-      <span class="mid">
-        <span class="grow"><span class="t">${esc(e.who) || 'No name'}</span>${e.note ? `<span class="s">${esc(e.note)}</span>` : ''}</span>
-        <span class="end num">${inr(e.amount)}</span>
-      </span>
-      <span class="go">${icon('next', 18)}</span>
-    </button></li>`;
-  const rows = (list) => `<ul class="rows">${newestFirst(list).map(row).join('')}</ul>`;
-
-  const totalTile = (t) => `<div class="tile sky total"><span class="lbl">Collected<small>${times(t.count)}</small></span><span class="amt num">${inr(t.total)}</span></div>`;
+  const kindCard = (kind, date) => {
+    const list = forDay(book.items, date, kind);
+    const done = list.filter((i) => i.done).length;
+    return `<section class="card">
+      <div class="card-head"><h2>${icon(kind, 22)}${KINDS[kind].card}</h2>${list.length ? `<span class="mut">${done} of ${list.length} done</span>` : ''}</div>
+      ${list.length ? `<ul class="rows">${list.map((i) => row(i)).join('')}</ul>` : `<p class="mut">${KINDS[kind].none}</p>`}
+    </section>`;
+  };
 
   /** The box for a day's note. It saves as it is typed. */
-  const noteBox = (date, lines) => `
-    <textarea class="field area" id="daynote" data-date="${date}" rows="${lines}" maxlength="${DAY_NOTE_MAX}" aria-label="Note for the day" placeholder="Write anything about the day. For example: Ravi shop was closed, will pay tomorrow.">${esc(book.days[date] || '')}</textarea>`;
+  const noteCard = (date) => `
+    <section class="card notecard">
+      <div class="card-head"><h2>Note for ${date === daysAgo(0) ? 'today' : 'the day'}</h2><span class="mut small" id="daynote-state" aria-live="polite">Saves by itself</span></div>
+      <textarea class="field area" id="daynote" data-date="${date}" rows="3" maxlength="${DAY_NOTE_MAX}" aria-label="Note for the day" placeholder="Write anything about the day.">${esc(book.days[date] || '')}</textarea>
+    </section>`;
 
-  /** A note already written, shown as a button that opens it. */
-  const noteShown = (date) => `<button type="button" class="daytext" data-act="daynote" data-date="${date}" aria-label="Change the note for ${dayName(date)}">${icon('edit', 18)}<span>${esc(book.days[date])}</span></button>`;
+  const dock = (date) => `
+    <div class="dock">
+      <button type="button" class="act add" data-act="add" data-kind="visit" data-date="${date}">${icon('visit', 22)}<span>Add visit</span></button>
+      <button type="button" class="act second" data-act="add" data-kind="work" data-date="${date}">${icon('work', 22)}<span>Add work</span></button>
+    </div>`;
 
-  /** "28 Dec – 3 Jan" for the week that starts on `from`. */
-  function weekRange(from) {
-    const a = fromYmd(from);
-    const b = fromYmd(addDays(from, 6));
-    const dayMonth = (d) => `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
-    const year = b.getFullYear() === new Date().getFullYear() ? '' : ` ${b.getFullYear()}`;
-    return `${a.getMonth() === b.getMonth() ? a.getDate() : dayMonth(a)} – ${dayMonth(b)}${year}`;
-  }
-
-  /** The "from whom" choices. */
-  function personPicker(chosen) {
-    const people = new Map(names(book.entries).map((n) => [`n:${keyOf(n)}`, n]));
-    if (book.entries.some((e) => !e.who)) people.set('n:', 'No name');
-    const options = [...people].sort((a, b) => a[1].localeCompare(b[1]));
-    return `<select class="field pick" id="person" aria-label="From whom"><option value="">Everyone</option>${options.map(([value, label]) => `<option value="${esc(value)}"${value === chosen ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
-  }
-
-  /** Names to press instead of typing. `typed` narrows them down. */
+  /** Names visited before, to press instead of typing. `typed` narrows them down. */
   function chips(draft, typed = '') {
     const wanted = keyOf(typed);
-    return names(book.entries)
+    return names(book.items)
       .filter((n) => keyOf(n).includes(wanted))
-      .slice(0, 12)
-      .map((n) => `<button type="button" class="chip" data-act="pick" data-who="${esc(n)}" aria-pressed="${keyOf(n) === keyOf(draft.who)}">${avatar(n)}<span>${esc(n)}</span></button>`)
+      .slice(0, 8)
+      .map((n) => `<button type="button" class="chip" data-act="name" data-name="${esc(n)}" aria-pressed="${keyOf(n) === keyOf(draft.title)}">${esc(n)}</button>`)
       .join('');
   }
 
@@ -254,14 +242,11 @@
     home() {
       const now = new Date();
       const today = ymd(now);
-      const day = book.entries.filter((e) => e.date === today);
-      const month = book.entries.filter((e) => e.date.startsWith(today.slice(0, 7)));
-      const t = totals(day);
-      const before = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const lastMonth = ymd(before).slice(0, 7);
-      const last = book.entries.filter((e) => e.date.startsWith(lastMonth));
-      const yesterdayDate = daysAgo(1);
-      const yesterday = book.entries.filter((e) => e.date === yesterdayDate);
+      const list = forDay(book.items, today);
+      const left = list.filter((i) => !i.done);
+      const done = list.length - left.length;
+      const earlier = leftOver(book.items, today);
+      const next = coming(book, today);
       return `
         <header class="top">
           <span class="brand">${esc(appName())}</span>
@@ -269,182 +254,102 @@
         </header>
         ${warning()}
         <h1 class="date" tabindex="-1">${WEEKDAYS[now.getDay()]}, ${now.getDate()} ${MONTHS[now.getMonth()]}</h1>
-        <section class="hero" aria-label="Today and this month">
-          <div class="hero-top">
-            <p class="hero-label">Collected today</p>
-            <span class="big hero-figure num" ${fit(t.total)}>${inr(t.total)}</span>
-            <p class="hero-note">${t.count ? times(t.count) : 'No collection yet'}</p>
-          </div>
-          <div class="hero-sheet">
-            <h2>${MONTHS[now.getMonth()]} so far</h2>
-            ${totalTile(totals(month))}
-            ${last.length ? `<button type="button" class="last" data-act="older" data-month="${lastMonth}">
-              <span class="grow"><span class="t">${MONTHS[before.getMonth()]}</span><span class="s">Collected <b class="num">${inr(totals(last).total)}</b></span></span>${icon('next', 20)}
-            </button>` : ''}
-          </div>
+        <section class="hero" aria-label="Today">
+          <p class="hero-label">Today</p>
+          <span class="big">${!list.length ? 'Nothing planned' : !left.length ? 'All done' : `${left.length} left`}</span>
+          <p class="hero-note">${left.length ? counted(left.filter((i) => i.kind === 'visit').length, left.filter((i) => i.kind === 'work').length) : list.length ? 'Well done.' : 'Add a visit or some work below.'}</p>
+          ${list.length ? `<span class="meter" role="img" aria-label="${done} of ${list.length} done"><i style="width:${(done / list.length) * 100}%"></i></span>` : ''}
         </section>
-        <section class="card notecard">
-          <div class="card-head"><h2>Note for today</h2><span class="mut small" id="daynote-state" aria-live="polite">Saves by itself</span></div>
-          ${noteBox(today, 3)}
-        </section>
-        <section class="card${day.length ? '' : ' today-none'}">
-          <h2>Today</h2>
-          ${day.length ? `${rows(day)}<p class="mut hint">Press a line to change or remove it.</p>` : '<p class="mut">Nothing collected yet. Press the blue button below.</p>'}
-        </section>
-        ${yesterday.length || book.days[yesterdayDate] ? `<section class="card"><div class="card-head"><h2>Yesterday</h2>${yesterday.length ? `<span class="mut">${inr(totals(yesterday).total)}</span>` : ''}</div>${book.days[yesterdayDate] ? noteShown(yesterdayDate) : ''}${yesterday.length ? rows(yesterday) : ''}</section>` : ''}
-        <button type="button" class="btn wide" data-act="older">${icon('cal', 22)}See today, week and month</button>
-        <div class="dock">
-          <button type="button" class="act add" data-act="start">${icon('plus', 24)}<span>Add collection</span></button>
-        </div>`;
+        ${kindCard('visit', today)}
+        ${kindCard('work', today)}
+        ${noteCard(today)}
+        ${earlier.length ? `<section class="card"><h2>Not finished earlier</h2><ul class="rows">${earlier.map((i) => row(i, true)).join('')}</ul><button type="button" class="btn" data-act="move-all">Move ${earlier.length === 1 ? 'it' : `all ${earlier.length}`} to today</button></section>` : ''}
+        ${next.length ? `<section class="card"><h2>Coming up</h2><ul class="rows">${next.map((d) => `<li><button type="button" class="rowbtn" data-act="open-day" data-date="${d.date}"><span class="grow"><span class="t">${dayName(d.date)}</span><span class="s">${counted(d.visit, d.work) || 'A note'}</span></span><span class="go">${icon('next', 18)}</span></button></li>`).join('')}</ul></section>` : ''}
+        <button type="button" class="btn wide" data-act="open-day" data-date="${addDays(today, 1)}">${icon('cal', 22)}Plan another day</button>
+        ${dock(today)}`;
     },
 
-    amount({ draft }) {
-      const earlier = draft.day !== 'today' && draft.day !== 'yesterday';
-      const chip = (day, label) => `<button type="button" data-act="day" data-day="${day}" aria-pressed="${day === 'other' ? earlier : draft.day === day}">${label}</button>`;
+    day({ date }) {
       return `
-        ${head('Amount collected')}
-        <output class="amount-big num" id="amount" aria-live="polite"></output>
-        <p class="words mut" id="words"></p>
+        ${head('Plan for a day')}
+        <div class="days">
+          <button type="button" class="round" data-act="step" data-by="-1" aria-label="Day before">${icon('back', 28)}</button>
+          <h2>${dayName(date)}${dayName(date) === longDay(date) ? '' : `<small>${longDay(date)}</small>`}</h2>
+          <button type="button" class="round" data-act="step" data-by="1" aria-label="Day after">${icon('next', 28)}</button>
+        </div>
+        <input type="date" id="pickday" class="field" aria-label="Pick the day" value="${date}">
+        ${kindCard('visit', date)}
+        ${kindCard('work', date)}
+        ${noteCard(date)}
+        ${dock(date)}`;
+    },
+
+    form({ draft }) {
+      const words = KINDS[draft.kind];
+      const today = daysAgo(0);
+      const tomorrow = addDays(today, 1);
+      const other = draft.date !== today && draft.date !== tomorrow;
+      const chip = (value, label, on) => `<button type="button" data-act="when" data-value="${value}" aria-pressed="${on}">${label}</button>`;
+      return `
+        ${head(draft.id ? 'Change it' : words.ask)}
         <div class="seg wide" role="group" aria-label="Which day">
-          ${chip('today', 'Today')}${chip('yesterday', 'Yesterday')}${chip('other', earlier ? dayName(draft.day) : 'Other day')}
+          ${chip(today, 'Today', draft.date === today)}${chip(tomorrow, 'Tomorrow', draft.date === tomorrow)}${chip('other', other ? dayName(draft.date) : 'Other day', other)}
         </div>
-        <input type="date" id="date" class="field" aria-label="Pick the day" max="${daysAgo(0)}" value="${earlier ? draft.day : ''}"${earlier ? '' : ' hidden'}>
-        <div class="pad">
-          ${['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'del'].map((k) => `<button type="button" data-act="key" data-key="${k}"${k === 'del' ? ' aria-label="Rub out last number"' : ''}>${k === 'del' ? icon('del', 30) : k}</button>`).join('')}
-        </div>
+        <input type="date" id="date" class="field" aria-label="Pick the day" value="${draft.date}"${other ? '' : ' hidden'}>
+        ${draft.kind === 'visit' ? `<div class="chips" id="chips">${chips(draft)}</div>` : ''}
+        <input class="field" id="title" maxlength="${TITLE_MAX}" aria-label="${words.ask}" placeholder="${words.field}" autocomplete="off" autocapitalize="${draft.kind === 'visit' ? 'words' : 'sentences'}" enterkeyhint="done" value="${esc(draft.title)}">
+        <textarea class="field area" id="itemnote" rows="2" maxlength="${NOTE_MAX}" aria-label="Note" placeholder="Note, if you want. ${words.example}">${esc(draft.note)}</textarea>
         <p class="err" id="err" role="alert"></p>
-        <button type="button" class="btn accent big-btn" data-act="amount-done">Next${icon('next', 22)}</button>`;
-    },
-
-    who({ draft }) {
-      const known = names(book.entries).length;
-      return `
-        ${head('Who gave it?', `<b class="num">${inr(Number(draft.digits))}</b> · ${dayName(dateOf(draft.day))}. ${known ? 'Press a name, or type a new one.' : 'Type the name.'}`)}
-        <div class="chips" id="chips">${chips(draft)}</div>
-        <input class="field" id="who" maxlength="${WHO_MAX}" aria-label="Name" placeholder="${known ? 'Type a new name' : 'Name of person or shop'}" autocomplete="off" autocapitalize="words" enterkeyhint="done" value="${esc(draft.who)}">
-        <p class="err" id="err" role="alert"></p>
-        <button type="button" class="btn accent big-btn" data-act="save-who">${icon('check', 22)}Save</button>
-        <button type="button" class="link" data-act="no-name">Save without a name</button>`;
-    },
-
-    saved({ id, ok, changed }) {
-      const e = find(id);
-      if (!e) return SCREENS.home();
-      return `
-        <div class="done">
-          <span class="done-mark${ok ? '' : ' bad'}">${icon(ok ? 'check' : 'help', 56)}</span>
-          <h1 tabindex="-1">${ok ? (changed ? 'Changed' : 'Saved') : 'Not saved on this phone'}</h1>
-          <p class="said"><b class="num">${inr(e.amount)}</b>${e.who ? ` from ${esc(e.who)}` : ''}<br>${dayName(e.date)}</p>
-          ${ok ? '' : '<p class="notice" role="alert">It will be lost when you close this. Please ask your family for help.</p>'}
-          ${e.note ? `<input class="field" id="note" maxlength="${NOTE_MAX}" aria-label="A few words" value="${esc(e.note)}">` : `<button type="button" class="link" data-act="add-note">${icon('edit', 20)}Write a few words (if you want)</button><input class="field" id="note" maxlength="${NOTE_MAX}" aria-label="A few words" placeholder="For example: half paid" hidden>`}
-          ${changed
-            ? '<button type="button" class="btn pri big-btn" data-act="home">OK</button>'
-            : `<button type="button" class="btn accent big-btn" data-act="add-next">${icon('plus', 22)}Add next one</button>
-               <button type="button" class="btn pri big-btn" data-act="home">Done</button>
-               <button type="button" class="link danger" data-act="undo">Mistake? Remove it</button>`}
-        </div>`;
+        <button type="button" class="btn accent big-btn" data-act="save">${icon('check', 22)}Save</button>
+        ${draft.id ? '' : '<button type="button" class="link" data-act="save-more">Save and add another</button>'}`;
     },
 
     detail({ id }) {
-      const e = find(id);
-      if (!e) return SCREENS.home();
+      const i = find(id);
+      if (!i) return SCREENS.home();
+      const today = daysAgo(0);
+      const moveTo = i.done ? '' : i.date < today ? today : i.date === today ? addDays(today, 1) : '';
       return `
-        ${head('Collection')}
+        ${head(KINDS[i.kind].one)}
         <section class="card one">
-          ${avatar(e.who)}
-          <span class="big num" ${fit(e.amount)}>${inr(e.amount)}</span>
-          <p class="said">${esc(e.who) || 'No name'}<br>${dayName(e.date)}</p>
-          ${e.note ? `<p class="mut">${esc(e.note)}</p>` : ''}
+          <span class="dot">${icon(i.done ? 'check' : i.kind, 36)}</span>
+          <p class="said">${esc(i.title)}</p>
+          ${i.note ? `<p class="mut">${esc(i.note)}</p>` : ''}
+          <p class="mut">${dayName(i.date)} · ${i.done ? 'Done' : 'Not done yet'}</p>
         </section>
-        <button type="button" class="btn big-btn" data-act="change">${icon('edit', 22)}Change it</button>
+        <button type="button" class="btn accent big-btn" data-act="tick" data-id="${esc(i.id)}">${i.done ? 'Not done after all' : `${icon('check', 22)}Done`}</button>
+        <button type="button" class="btn big-btn" data-act="edit">${icon('edit', 22)}Change it</button>
+        ${moveTo ? `<button type="button" class="btn big-btn" data-act="move" data-date="${moveTo}">${icon('cal', 22)}Move to ${dayName(moveTo).toLowerCase()}</button>` : ''}
         <button type="button" class="btn danger big-btn" data-act="ask-remove">${icon('trash', 22)}Remove it</button>`;
     },
 
     remove({ id }) {
-      const e = find(id);
-      if (!e) return SCREENS.home();
+      const i = find(id);
+      if (!i) return SCREENS.home();
       return `
         ${head('Remove this?')}
         <section class="card one">
-          <span class="big num" ${fit(e.amount)}>${inr(e.amount)}</span>
-          <p class="said">${esc(e.who) || 'No name'}<br>${dayName(e.date)}</p>
+          <p class="said">${esc(i.title)}</p>
+          <p class="mut">${KINDS[i.kind].one} · ${dayName(i.date)}</p>
         </section>
         <button type="button" class="btn pri big-btn" data-act="back">No, keep it</button>
         <button type="button" class="btn danger big-btn" data-act="remove">Yes, remove it</button>`;
     },
 
-    daynote({ date }) {
-      return `
-        ${head('Note for the day', '<span id="note-day"></span>')}
-        <input type="date" id="notedate" class="field" aria-label="Pick the day" max="${daysAgo(0)}" value="${date}">
-        <section class="card notecard">
-          ${noteBox(date, 8)}
-          <span class="mut small" id="daynote-state" aria-live="polite">Saves by itself</span>
-        </section>
-        <button type="button" class="btn pri big-btn" data-act="back">OK</button>`;
-    },
-
-    older(screen) {
-      const today = daysAgo(0);
-      const now = today.slice(0, 7);
-      const thisWeek = weekStart(today);
-      const noteDates = Object.keys(book.days);
-      const oldest = [...book.entries.map((e) => e.date), ...noteDates].reduce((m, d) => (d < m ? d : m), today);
-      const span = (screen.span ||= screen.month ? 'month' : 'day');
-      const month = (screen.month ||= now);
-      const week = (screen.week ||= thisWeek);
-      const person = screen.person || '';
-      const period = span === 'day' ? { from: today, to: today } : span === 'week' ? { from: week, to: addDays(week, 6) } : span === 'month' ? { from: `${month}-01`, to: `${month}-31` } : { from: '', to: '9999-12-31' };
-      const list = pickEntries(book.entries, { ...period, person });
-
-      const arrow = (by, label, show, ico) => `<button type="button" class="round" data-act="step" data-by="${by}" aria-label="${label}"${show ? '' : ' style="visibility:hidden"'}>${icon(ico, 28)}</button>`;
-      const monthName = `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
-      const weekName = week === thisWeek ? 'This week' : week === addDays(thisWeek, -7) ? 'Last week' : '';
-      const stepper = span === 'week'
-        ? `<div class="months">${arrow(-1, 'Week before', week > weekStart(oldest), 'back')}<h2>${weekName || weekRange(week)}${weekName ? `<small>${weekRange(week)}</small>` : ''}</h2>${arrow(1, 'Week after', week < thisWeek, 'next')}</div>`
-        : span === 'month'
-          ? `<div class="months">${arrow(-1, 'Month before', month > oldest.slice(0, 7), 'back')}<h2>${monthName}</h2>${arrow(1, 'Month after', month < now, 'next')}</div>`
-          : '';
-      const choice = (value, label) => `<button type="button" data-act="span" data-value="${value}" aria-pressed="${value === span}">${label}</button>`;
-
-      const when = span === 'day' ? 'today' : span === 'month' ? `in ${monthName}` : span === 'all' ? 'yet' : week === thisWeek ? 'this week' : 'in that week';
-      const people = person ? [] : byPerson(list);
-      const days = new Map();
-      for (const e of newestFirst(list)) days.set(e.date, [...(days.get(e.date) || []), e]);
-      // A day with only a note is shown too, unless one person is being looked at.
-      const dates = new Set(days.keys());
-      if (!person) for (const d of noteDates) if (d >= period.from && d <= period.to) dates.add(d);
-      return `
-        ${head('Your records')}
-        <div class="seg wide" role="group" aria-label="How long">
-          ${choice('day', 'Today')}${choice('week', 'Week')}${choice('month', 'Month')}${choice('all', 'All')}
-        </div>
-        ${stepper}
-        ${book.entries.length ? personPicker(person) : ''}
-        ${list.length ? totalTile(totals(list)) : `<p class="empty">Nothing collected ${when}.</p>${person ? '<button type="button" class="btn wide" data-act="clear">Show everyone</button>' : ''}`}
-        ${people.length ? `<section class="card"><h2>Who paid</h2><ul class="went">${people.map((p) => `<li><button type="button" class="went-row" data-act="person" data-key="${esc(p.key)}">${avatar(p.who)}<span class="grow"><span class="line"><span>${esc(p.who) || 'No name'}</span><span class="num">${inr(p.total)}</span></span><span class="meter"><i style="width:${Math.max(3, (p.total / people[0].total) * 100)}%"></i></span></span></button></li>`).join('')}</ul></section>` : ''}
-        ${[...dates].sort().reverse().map((date) => {
-          const items = days.get(date) || [];
-          const note = person ? '' : book.days[date] ? noteShown(date) : `<button type="button" class="link add-note" data-act="daynote" data-date="${date}">${icon('edit', 18)}Add a note for this day</button>`;
-          return `<section class="card"><div class="card-head"><h2>${dayName(date)}</h2>${items.length ? `<span class="mut">${inr(totals(items).total)}</span>` : ''}</div>${note}${items.length ? rows(items) : ''}</section>`;
-        }).join('')}
-        ${person ? '' : `<button type="button" class="btn wide" data-act="daynote" data-date="${today}">${icon('edit', 20)}Write a note for any day</button>`}`;
-    },
-
     help() {
       const copied = book.copiedAt ? dayName(ymd(new Date(book.copiedAt))) : 'never';
-      const empty = !book.entries.length && !Object.keys(book.days).length;
+      const empty = !book.items.length && !Object.keys(book.days).length;
       return `
         ${head('How to use')}
         <section class="card">
           <ol class="steps">
-            <li>Got money? Press the blue <b>Add collection</b> button.</li>
-            <li>Press the numbers. Then press <b>Next</b>.</li>
-            <li>Press the name, or type a new one. It is saved.</li>
-            <li>Anything to remember about the day? Write it in <b>Note for today</b>. It saves by itself.</li>
+            <li>Someone to go and see? Press <b>Add visit</b>.</li>
+            <li>Something to finish? Press <b>Add work</b>.</li>
+            <li>Finished one? Press the round circle beside it.</li>
+            <li>Anything else to remember? Write it in <b>Note for today</b>. It saves by itself.</li>
+            <li>For tomorrow or later, press <b>Plan another day</b>.</li>
           </ol>
-          <p class="mut">Made a mistake? Press that line, then change it or remove it.</p>
-          <p class="mut">To see a week, a month or one person, press <b>See today, week and month</b>.</p>
+          <p class="mut">To change or remove a line, press on its words.</p>
         </section>
         <section class="card">
           <h2>Letter size</h2>
@@ -467,7 +372,7 @@
         ${sheetCard()}
         <section class="card">
           <h2>For family</h2>
-          <p class="mut">${link.status().connected ? 'The records are on this phone and in the family sheet. A copy file is an extra.' : 'The records are kept only on this phone. Send a copy to someone every week, so nothing is lost.'}</p>
+          <p class="mut">${link.status().connected ? 'The plan is on this phone and in the family sheet. A copy file is an extra.' : 'The plan is kept only on this phone. Send a copy to someone every week, so nothing is lost.'}</p>
           ${framed ? '<p class="mut">Sending a copy works after the app is on the phone, not in this preview.</p>' : `<button type="button" class="btn" data-act="send"${empty ? ' disabled' : ''}>${icon('share', 20)}Send a copy</button>
           <p class="mut small">Last copy: ${copied}</p>`}
           <label class="btn">${icon('upload', 20)}Bring back a copy<input type="file" id="file" class="sr" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel"></label>
@@ -480,7 +385,7 @@
   function render(keepPlace) {
     const screen = top();
     document.title = appName();
-    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', book.name || 'My Collection');
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', book.name || 'My Planner');
     const y = scrollY;
     drawnDay = daysAgo(0);
     document.documentElement.classList.toggle('bigger', book.big);
@@ -488,8 +393,6 @@
     app.className = `app s-${screen.name}${keepPlace ? ' still' : ''}`;
     app.innerHTML = SCREENS[screen.name](screen);
     scrollTo(0, keepPlace ? y : 0);
-    if (screen.name === 'amount') showAmount();
-    if (screen.name === 'daynote') showNoteDay();
     if (!keepPlace) {
       shownAt = Date.now();
       const title = app.querySelector('h1');
@@ -497,125 +400,92 @@
     }
   }
 
-  function showAmount() {
-    const n = Number(top().draft.digits || 0);
-    const shown = document.getElementById('amount');
-    shown.textContent = inr(n);
-    shown.style.setProperty('--len', Math.max(5, inr(n).length));
-    document.getElementById('words').textContent = rupeeWords(n);
-    document.getElementById('err').textContent = '';
-  }
-
-  /** Shows which day is chosen, without drawing the screen again: that would close the phone's date picker. */
+  /** Shows which day is chosen on the form, without drawing it again: that would close the phone's date picker. */
   function markDay() {
     const { draft } = top();
-    const earlier = draft.day !== 'today' && draft.day !== 'yesterday';
-    for (const b of app.querySelectorAll('[data-act="day"]')) {
-      const other = b.dataset.day === 'other';
-      b.setAttribute('aria-pressed', String(other ? earlier : draft.day === b.dataset.day));
-      if (other) b.textContent = earlier ? dayName(draft.day) : 'Other day';
+    const today = daysAgo(0);
+    const tomorrow = addDays(today, 1);
+    const other = draft.date !== today && draft.date !== tomorrow;
+    for (const b of app.querySelectorAll('[data-act="when"]')) {
+      const isOther = b.dataset.value === 'other';
+      b.setAttribute('aria-pressed', String(isOther ? other : draft.date === b.dataset.value));
+      if (isOther) b.textContent = other ? dayName(draft.date) : 'Other day';
     }
-  }
-
-  /** The same for the day whose note is open. */
-  function showNoteDay() {
-    const { date } = top();
-    const box = document.getElementById('daynote');
-    box.dataset.date = date;
-    box.value = book.days[date] || '';
-    const t = totals(book.entries.filter((e) => e.date === date));
-    document.getElementById('note-day').textContent = `${dayName(date)}${t.count ? ` · ${inr(t.total)} collected` : ''}`;
-  }
-
-  function press(key) {
-    const draft = top().draft;
-    if (key === 'del') draft.digits = draft.digits.slice(0, -1);
-    else draft.digits = (draft.digits + key).replace(/^0+/, '').slice(0, MAX_DIGITS);
-    showAmount();
   }
 
   /* ---------- what each button does ---------- */
 
+  let ticked = { id: '', at: 0 };
+
   const ACTIONS = {
     back,
-    home: goHome,
     help: () => { open({ name: 'help' }); lookForSheet(); },
     connect: connectSheet,
-    older: (b) => open({ name: 'older', month: b.dataset.month }),
-    daynote: (b) => open({ name: 'daynote', date: b.dataset.date }),
-    start: () => open({ name: 'amount', draft: newDraft() }),
-    'add-next': () => {
-      const { day } = top();
-      afterHome = () => open({ name: 'amount', draft: newDraft(day) });
-      goHome();
+    'open-day': (b) => open({ name: 'day', date: b.dataset.date }),
+    step: (b) => {
+      top().date = addDays(top().date, Number(b.dataset.by));
+      render(true);
     },
-    key: (b) => press(b.dataset.key),
-    day: (b) => {
-      const draft = top().draft;
+    add: (b) => open({ name: 'form', draft: newDraft(b.dataset.kind, b.dataset.date) }),
+    when: (b) => {
+      const { draft } = top();
       const input = document.getElementById('date');
-      if (b.dataset.day === 'other') {
+      if (b.dataset.value === 'other') {
         input.hidden = false;
         try { input.showPicker(); } catch { input.focus(); }
         return;
       }
-      draft.day = b.dataset.day;
-      render(true);
+      draft.date = b.dataset.value;
+      input.value = draft.date;
+      input.hidden = true;
+      markDay();
     },
-    'amount-done': () => {
+    name: (b) => {
       const { draft } = top();
-      if (!Number(draft.digits)) return void (document.getElementById('err').textContent = 'First press the numbers.');
-      open({ name: 'who', draft });
+      draft.title = b.dataset.name;
+      document.getElementById('title').value = draft.title;
+      document.getElementById('err').textContent = '';
+      document.getElementById('chips').innerHTML = chips(draft);
     },
-    pick: (b) => save(top().draft, b.dataset.who),
-    'save-who': () => {
-      const who = cleanWho(document.getElementById('who').value);
-      if (!who) return void (document.getElementById('err').textContent = 'Type the name, or press “Save without a name”.');
-      save(top().draft, who);
+    save: () => { if (save(top().draft)) back(); },
+    'save-more': () => {
+      const screen = top();
+      if (!save(screen.draft)) return;
+      screen.draft = newDraft(screen.draft.kind, screen.draft.date);
+      render();
     },
-    'no-name': () => save(top().draft, ''),
-    'add-note': (b) => {
-      const input = document.getElementById('note');
-      b.hidden = true;
-      input.hidden = false;
-      input.focus();
-    },
-    undo: () => {
-      commit(without(top().id));
-      goHome();
-      toast('Removed.');
+    tick: (b) => {
+      const i = find(b.dataset.id);
+      // A double tap must not tick and then untick.
+      if (!i || (ticked.id === i.id && Date.now() - ticked.at < 500)) return;
+      ticked = { id: i.id, at: Date.now() };
+      change(i.id, { done: !i.done });
+      if (!i.done && navigator.vibrate) try { navigator.vibrate(40); } catch {}
+      render(true);
+      // An older line leaves the first screen once ticked: say so, and where it went.
+      if (!i.done && i.date < daysAgo(0) && top().name === 'home') toast(`Done. It is kept under ${dayName(i.date)}.`);
     },
     detail: (b) => open({ name: 'detail', id: b.dataset.id }),
-    change: () => {
-      const e = find(top().id);
-      open({ name: 'amount', draft: { id: e.id, digits: String(e.amount), day: dayOf(e.date), who: e.who, note: e.note } });
+    edit: () => {
+      const { id, kind, date, title, note } = find(top().id);
+      open({ name: 'form', draft: { id, kind, date, title, note } });
+    },
+    move: (b) => {
+      change(top().id, { date: b.dataset.date });
+      toast(`Moved to ${dayName(b.dataset.date).toLowerCase()}.`);
+      back();
+    },
+    'move-all': () => {
+      const today = daysAgo(0);
+      const ids = new Set(leftOver(book.items, today).map((i) => i.id));
+      commit({ ...book, items: book.items.map((i) => (ids.has(i.id) ? { ...i, date: today } : i)) });
+      render(true);
     },
     'ask-remove': () => open({ name: 'remove', id: top().id }),
     remove: () => {
-      commit(without(top().id));
+      remove(top().id);
       backBy(2);
       toast('Removed.');
-    },
-    span: (b) => {
-      top().span = b.dataset.value;
-      render(true);
-    },
-    step: (b) => {
-      const screen = top();
-      if (screen.span === 'week') screen.week = addDays(screen.week, 7 * Number(b.dataset.by));
-      else {
-        const d = fromYmd(`${screen.month}-01`);
-        d.setMonth(d.getMonth() + Number(b.dataset.by));
-        screen.month = ymd(d).slice(0, 7);
-      }
-      render(true);
-    },
-    person: (b) => {
-      top().person = `n:${b.dataset.key}`;
-      render(true);
-    },
-    clear: () => {
-      top().person = '';
-      render(true);
     },
     size: (b) => {
       commit({ ...book, big: b.dataset.size === 'big', small: b.dataset.size === 'small' });
@@ -634,7 +504,7 @@
   };
 
   async function sendCopy() {
-    const name = `my-daily-collection-${daysAgo(0)}.csv`;
+    const name = `my-collection-planner-${daysAgo(0)}.csv`;
     const file = new File([toCsv(book)], name, { type: 'text/csv' });
     const done = () => {
       commit({ ...book, copiedAt: Date.now() });
@@ -662,60 +532,44 @@
   app.addEventListener('click', (e) => {
     const button = e.target.closest('[data-act]');
     if (!button || moving) return;
-    const act = button.dataset.act;
-    // A second tap from a double tap must not land on the next screen's button. Number keys are exempt.
-    if (act !== 'key' && Date.now() - shownAt < 350) return;
-    ACTIONS[act](button);
+    // A second tap from a double tap must not land on the next screen's button.
+    if (Date.now() - shownAt < 350) return;
+    ACTIONS[button.dataset.act](button);
   });
 
   app.addEventListener('input', (e) => {
     const input = e.target;
-    if (input.id === 'note') {
-      const id = top().id;
-      commit({ ...book, entries: book.entries.map((x) => (x.id === id ? { ...x, note: cleanNote(input.value) } : x)) });
-    }
     if (input.id === 'daynote') {
       const ok = commit({ ...book, days: setDayNote(book.days, input.dataset.date, input.value) });
       document.getElementById('daynote-state').textContent = ok ? 'Saved' : 'Not saved on this phone';
     }
-    if (input.id === 'who') {
+    if (input.id === 'itemnote') top().draft.note = input.value;
+    if (input.id === 'title') {
       const { draft } = top();
-      document.getElementById('chips').innerHTML = chips(draft, input.value);
+      draft.title = input.value;
       document.getElementById('err').textContent = '';
+      const list = document.getElementById('chips');
+      if (list) list.innerHTML = chips(draft, input.value);
     }
   });
 
   app.addEventListener('change', async (e) => {
     const input = e.target;
-    if (input.id === 'person') {
-      top().person = input.value;
+    if (input.id === 'pickday' && validDate(input.value)) {
+      top().date = input.value;
       return render(true);
     }
-    if (input.id === 'notedate') {
-      if (!validDate(input.value) || input.value > daysAgo(0)) return;
-      top().date = input.value;
-      return showNoteDay();
-    }
-    if (input.id === 'date') {
-      const day = input.value;
-      if (!validDate(day)) return;
-      const err = document.getElementById('err');
-      if (day > daysAgo(0)) {
-        input.value = '';
-        err.textContent = 'That day has not come yet.';
-        return;
-      }
-      err.textContent = '';
-      top().draft.day = dayOf(day);
+    if (input.id === 'date' && validDate(input.value)) {
+      top().draft.date = input.value;
       markDay();
     }
     if (input.id === 'file' && input.files[0]) {
       try {
         const found = fromCsv(await input.files[0].text());
-        const next = merge(book.entries, found.entries);
+        const next = merge(book.items, found.items);
         const notes = mergeDays(book.days, found.days);
-        if (!commit({ ...book, entries: next.entries, days: notes.days })) throw new Error('This phone could not save the copy.');
-        toast(`${times(next.added)} and ${notes.added === 1 ? '1 day note' : `${notes.added} day notes`} brought back.${found.skipped ? ` ${found.skipped} could not be read.` : ''}`);
+        if (!commit({ ...book, items: next.items, days: notes.days })) throw new Error('This phone could not save the copy.');
+        toast(`${next.added} lines and ${notes.added === 1 ? '1 day note' : `${notes.added} day notes`} brought back.${found.skipped ? ` ${found.skipped} could not be read.` : ''}`);
         render(true);
       } catch (err) {
         toast(err.message);
@@ -727,16 +581,13 @@
   addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.id === 'code') return app.querySelector('[data-act="connect"]').click();
     if (e.key === 'Enter' && e.target.id === 'appname') return app.querySelector('[data-act="rename"]').click();
-    if (e.key === 'Enter' && e.target.id === 'who' && !e.isComposing) return app.querySelector('[data-act="save-who"]').click();
-    if (lock.locked || e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (e.key === 'Enter' && e.target.id === 'title' && !e.isComposing) return app.querySelector('[data-act="save"]').click();
+    if (lock.locked || e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
     if (e.key === 'Escape') return back();
-    if (top().name !== 'amount') return;
-    if (/^\d$/.test(e.key)) press(e.key);
-    else if (e.key === 'Backspace') press('del');
   });
 
   // A new day, or another tab saved: draw again.
-  const refresh = () => { if (['home', 'older'].includes(top().name) && !typing()) render(true); };
+  const refresh = () => { if (['home', 'day'].includes(top().name) && !typing()) render(true); };
   document.addEventListener('visibilitychange', () => {
     link.send(document.hidden);
     if (!document.hidden) {
@@ -755,7 +606,7 @@
     refresh();
   });
 
-  /** For a forgotten PIN: the records go too, or the lock would mean nothing. */
+  /** For a forgotten PIN: the plan goes too, or the lock would mean nothing. */
   function eraseAll() {
     try {
       for (let i = storage.length - 1; i >= 0; i--) {

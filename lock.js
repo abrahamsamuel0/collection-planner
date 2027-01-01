@@ -9,14 +9,13 @@
   const LENGTH = 4;
   const FREE_TRIES = 5;
 
-  /** Dad's account book. */
+  /** Dad's planner. */
   const mark = () =>
     '<svg class="mark" viewBox="-2 -1 120 120" aria-hidden="true">' +
     '<rect x="20" y="10" width="76" height="98" rx="14" fill="#2563eb"/>' +
     '<path d="M34 10h2v98h-2a14 14 0 0 1-14-14V24a14 14 0 0 1 14-14z" fill="#1e3a8a"/>' +
     '<path d="M36 90h60v10H36a5 5 0 0 1 0-10z" fill="#fff"/>' +
-    '<g transform="translate(66 50) scale(.22) translate(-256 -268)" fill="none" stroke="#fff" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="M184 168h144"/><path d="M184 220h144"/><path d="M184 168h40c40 0 62 22 62 52s-22 54-62 54h-40l112 94"/></g>' +
+    '<path d="M50 50l11 11 22-24" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>' +
     '</svg>';
 
   async function scramble(pin, salt) {
@@ -86,7 +85,7 @@
         const sure = mode === 'sure';
         box.innerHTML = `<div class="gbox">
           <h1 tabindex="-1">${sure ? 'Remove everything?' : 'Forgot your PIN?'}</h1>
-          <p>${sure ? 'All collections and day notes on this phone will be removed. This cannot be undone.' : 'Ask your family to help. To start again, the records on this phone have to be removed. The family sheet, or a copy sent earlier, can bring them back.'}</p>
+          <p>${sure ? 'All visits, work and notes on this phone will be removed. This cannot be undone.' : 'Ask your family to help. To start again, what is on this phone has to be removed. The family sheet, or a copy sent earlier, can bring them back.'}</p>
           <button type="button" class="btn pri big-btn" data-pin="back">${sure ? 'No, go back' : 'Go back'}</button>
           <button type="button" class="btn danger" data-pin="${sure ? 'erase' : 'sure'}">${sure ? 'Yes, remove everything' : 'Start again'}</button>
         </div>`;
@@ -204,7 +203,7 @@
       show('enter');
     }
     /* Locked the moment the app is left: another app, the home screen or the screen off. Never while it is in use.
-       Locking on the way out also keeps the money out of the phone's list of recent apps. */
+       Locking on the way out also keeps the plan out of the phone's list of recent apps. */
     document.addEventListener('visibilitychange', () => { if (document.hidden) shut(); });
 
     return {

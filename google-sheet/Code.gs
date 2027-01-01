@@ -1,9 +1,9 @@
 /*
- * My Daily Collection: keeps this Google Sheet in step with the app on the phone.
+ * My Collection Planner: keeps this Google Sheet in step with the app on the phone.
  *
  * 1. In the sheet, open Extensions → Apps Script, replace everything with this file and save.
  * 2. Choose "setup" at the top and press Run. Allow the permission Google asks for.
- *    The tabs "Collections", "Day Notes" and "Connect" appear. "Connect" holds the connect code.
+ *    The tabs "Plan", "Day Notes" and "Connect" appear. "Connect" holds the connect code.
  * 3. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone.
  * 4. Give the app the web app address (it ends in /exec) as SHEET_URL.
  *
@@ -11,16 +11,16 @@
  */
 
 /** @OnlyCurrentDoc  Google then asks for this one spreadsheet only, not all of them. */
-const MONEY = 'Collections';
+const PLAN = 'Plan';
 const NOTES = 'Day Notes';
 const CONNECT = 'Connect';
-const HEAD = ['Date', 'Name', 'Amount', 'Note', 'Id'];
+const HEAD = ['Date', 'Type', 'What', 'Note', 'Done', 'Id'];
 const NOTE_HEAD = ['Date', 'Note for the day'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  moneyTab(ss);
+  planTab(ss);
   notesTab(ss);
   const tab = ss.getSheetByName(CONNECT) || ss.insertSheet(CONNECT);
   if (tidy(tab.getRange('B1').getDisplayValue())) return;
@@ -30,7 +30,7 @@ function setup() {
 }
 
 function doGet() {
-  return ContentService.createTextOutput('Daily Collection sheet is ready.');
+  return ContentService.createTextOutput('Collection Planner sheet is ready.');
 }
 
 function doPost(e) {
@@ -47,7 +47,7 @@ function doPost(e) {
     const connect = ss.getSheetByName(CONNECT);
     const code = connect ? tidy(connect.getRange('B1').getDisplayValue()) : '';
     if (code.length < 12 || tidy(ask.code) !== code) return reply({ ok: false, error: 'code' });
-    const tab = moneyTab(ss);
+    const tab = planTab(ss);
     const notes = notesTab(ss);
     keep(tab, ss, (ask.save || []).filter(good), ask.remove || []);
     keepDays(notes, ss, (ask.days || []).filter(goodDay));
@@ -77,19 +77,17 @@ function newTab(ss, name) {
   return first && !first.getLastRow() ? first.setName(name) : ss.insertSheet(name);
 }
 
-function moneyTab(ss) {
-  let tab = ss.getSheetByName(MONEY);
+function planTab(ss) {
+  let tab = ss.getSheetByName(PLAN);
   if (tab) return tab;
-  tab = newTab(ss, MONEY);
-  tab.getRange('A1:E1').setValues([HEAD]).setFontWeight('bold');
+  tab = newTab(ss, PLAN);
+  tab.getRange('A1:F1').setValues([HEAD]).setFontWeight('bold');
   tab.setFrozenRows(1);
   tab.getRange('A2:A').setNumberFormat('dd mmm yyyy');
-  tab.getRange('B2:B').setNumberFormat('@');
-  tab.getRange('C2:C').setNumberFormat('#,##0');
-  tab.getRange('D2:E').setNumberFormat('@');
-  tab.setColumnWidth(2, 180);
-  tab.setColumnWidth(4, 240);
-  tab.setColumnWidth(5, 140);
+  tab.getRange('B2:F').setNumberFormat('@');
+  tab.setColumnWidth(3, 260);
+  tab.setColumnWidth(4, 320);
+  tab.setColumnWidth(6, 140);
   return tab;
 }
 
@@ -107,15 +105,15 @@ function notesTab(ss) {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** A row is [date, name, amount, note, id]. */
+/** A row is [date, Visit or Work, what, note, Yes or empty, id]. */
 function good(r) {
-  return Array.isArray(r) && r.length === HEAD.length && DAY.test(r[0]) && String(r[1]).length <= 40 &&
-    Number(r[2]) >= 1 && Number(r[2]) <= 99999999 && String(r[3]).length <= 60 && /^[\w-]{1,40}$/.test(r[4]);
+  return Array.isArray(r) && r.length === HEAD.length && DAY.test(r[0]) && (r[1] === 'Visit' || r[1] === 'Work') &&
+    String(r[2]).length >= 1 && String(r[2]).length <= 100 && String(r[3]).length <= 200 && (r[4] === 'Yes' || r[4] === '') && /^[\w-]{1,40}$/.test(r[5]);
 }
 
 /** A day's note is [date, text]. Empty text removes it. */
 function goodDay(d) {
-  return Array.isArray(d) && d.length === 2 && DAY.test(d[0]) && typeof d[1] === 'string' && d[1].length <= 500;
+  return Array.isArray(d) && d.length === 2 && DAY.test(d[0]) && typeof d[1] === 'string' && d[1].length <= 1000;
 }
 
 /* Typed text must never run as a formula. */
@@ -142,15 +140,15 @@ function keep(tab, ss, rows, gone) {
   const last = tab.getLastRow();
   const have = last > 1 ? tab.getRange(2, 1, last - 1, HEAD.length).getValues() : [];
   for (let i = have.length - 1; i >= 0; i--) {
-    if (!drop.has(String(have[i][4]))) continue;
+    if (!drop.has(String(have[i][5]))) continue;
     tab.deleteRow(i + 2);
     have.splice(i, 1);
   }
-  const at = new Map(have.map((r, i) => [String(r[4]), i]));
+  const at = new Map(have.map((r, i) => [String(r[5]), i]));
   const fresh = new Map();
   for (const row of rows) {
-    const i = at.get(row[4]);
-    if (i === undefined) fresh.set(row[4], safe(row));
+    const i = at.get(row[5]);
+    if (i === undefined) fresh.set(row[5], safe(row));
     else if (plain(ss, have[i]).join('\u0001') !== row.join('\u0001')) tab.getRange(i + 2, 1, 1, HEAD.length).setValues([safe(row)]);
   }
   append(tab, [...fresh.values()]);
@@ -177,7 +175,7 @@ function keepDays(tab, ss, days) {
 function readAll(tab, ss) {
   const last = tab.getLastRow();
   if (last < 2) return [];
-  return tab.getRange(2, 1, last - 1, HEAD.length).getValues().filter((r) => r[4] !== '').map((r) => plain(ss, r));
+  return tab.getRange(2, 1, last - 1, HEAD.length).getValues().filter((r) => r[5] !== '').map((r) => plain(ss, r));
 }
 
 function readDays(tab, ss) {

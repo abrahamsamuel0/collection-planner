@@ -36,7 +36,7 @@ function fakeSheet() {
         let r = a;
         let c = b;
         if (typeof a === 'string') {
-          const m = /^([A-E])(\d+)(?::([A-E])(\d*))?$/.exec(a);
+          const m = /^([A-F])(\d+)(?::([A-F])(\d*))?$/.exec(a);
           r = Number(m[2]);
           c = column(m[1]);
           cols = m[3] ? column(m[3]) - c + 1 : 1;
@@ -85,7 +85,7 @@ function fakeSheet() {
     post: (body) => JSON.parse(context.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text),
     tab: (name) => ss.getSheetByName(name),
     /** The records as the family sees them, without the heading. */
-    rows: () => ss.getSheetByName('Collections').cells.slice(1).filter(Boolean),
+    rows: () => ss.getSheetByName('Plan').cells.slice(1).filter(Boolean),
     notes: () => ss.getSheetByName('Day Notes').cells.slice(1).filter(Boolean),
   };
 }

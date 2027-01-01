@@ -9,7 +9,7 @@
   const QUIET = 2000;
 
   /**
-   * `rows(ids)` gives collections as sheet rows (all of them without ids).
+   * `rows(ids)` gives the plan's lines as sheet rows (all of them without ids).
    * `dayRows(dates)` gives [date, note] pairs, with '' for a note that was removed (all notes without dates).
    */
   function createSheetLink({ storage, post, rows, dayRows, onStatus }) {
@@ -28,15 +28,15 @@
     };
     const count = (s) => Object.keys(s.save).length + Object.keys(s.remove).length + Object.keys(s.days).length;
     const soon = () => { clearTimeout(timer); timer = setTimeout(send, QUIET); };
-    const differs = (a, b) => ['date', 'amount', 'who', 'note'].some((f) => a[f] !== b[f]);
+    const differs = (a, b) => ['date', 'kind', 'title', 'note', 'done'].some((f) => a[f] !== b[f]);
 
     /** Notes what changed between two books. */
     function note(before, after) {
       const s = read();
       if (!s) return;
-      const old = new Map(before.entries.map((e) => [e.id, e]));
+      const old = new Map(before.items.map((e) => [e.id, e]));
       let changed = false;
-      for (const e of after.entries) {
+      for (const e of after.items) {
         const was = old.get(e.id);
         old.delete(e.id);
         if (was && !differs(was, e)) continue;

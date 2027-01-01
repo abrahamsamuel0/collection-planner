@@ -1,30 +1,6 @@
-/* Everything with no screen in it: money, dates, words, and what is kept on the phone. */
+/* Everything with no screen in it: days, words, the plan, and what is kept on the phone. */
 (function (root) {
   'use strict';
-
-  /* ---------- money ---------- */
-
-  /** Whole rupees only: one less thing to get wrong. */
-  const MAX_DIGITS = 8;
-  const MAX = 10 ** MAX_DIGITS - 1;
-  const inr = (n) => '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
-
-  const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-  const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-
-  /** The amount in words (lakh, crore), so a zero too many is easy to hear. */
-  function rupeeWords(n) {
-    if (!n) return '';
-    const w = (x) => (x < 20 ? ONES[x] : x < 100 ? [TENS[Math.floor(x / 10)], ONES[x % 10]].filter(Boolean).join(' ') : [ONES[Math.floor(x / 100)] + ' Hundred', w(x % 100)].filter(Boolean).join(' '));
-    const indian = (x) =>
-      [
-        x >= 1e7 ? indian(Math.floor(x / 1e7)) + ' Crore' : '',
-        x % 1e7 >= 1e5 ? w(Math.floor((x % 1e7) / 1e5)) + ' Lakh' : '',
-        x % 1e5 >= 1e3 ? w(Math.floor((x % 1e5) / 1e3)) + ' Thousand' : '',
-        w(x % 1e3),
-      ].filter(Boolean).join(' ');
-    return `${indian(n)} ${n === 1 ? 'rupee' : 'rupees'}`;
-  }
 
   /* ---------- days, in the phone's own time ---------- */
 
@@ -34,24 +10,27 @@
   const fromYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
   const validDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && ymd(fromYmd(s)) === s;
   const daysAgo = (n, now = new Date()) => ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
-
   const addDays = (s, n) => { const d = fromYmd(s); return ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
-  /** The Monday of that day's week. */
-  const weekStart = (s) => addDays(s, -((fromYmd(s).getDay() + 6) % 7));
 
-  function dayName(s, now = new Date()) {
-    if (s === daysAgo(0, now)) return 'Today';
-    if (s === daysAgo(1, now)) return 'Yesterday';
+  /** Like "Sat, 2 January". */
+  function longDay(s, now = new Date()) {
     const d = fromYmd(s);
     const year = d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`;
     return `${WEEKDAYS[d.getDay()].slice(0, 3)}, ${d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
   }
 
-  /* ---------- names and notes ---------- */
+  function dayName(s, now = new Date()) {
+    if (s === daysAgo(0, now)) return 'Today';
+    if (s === daysAgo(1, now)) return 'Yesterday';
+    if (s === daysAgo(-1, now)) return 'Tomorrow';
+    return longDay(s, now);
+  }
 
-  const WHO_MAX = 40;
-  const NOTE_MAX = 60;
-  const DAY_NOTE_MAX = 500;
+  /* ---------- words ---------- */
+
+  const TITLE_MAX = 100;
+  const NOTE_MAX = 200;
+  const DAY_NOTE_MAX = 1000;
   /** At most `max` characters, never cutting one character in half. */
   const short = (s, max) => {
     let out = '';
@@ -61,12 +40,13 @@
     }
     return out.trim();
   };
-  const cleanWho = (s) => short(String(s || '').replace(/\s+/g, ' ').trim(), WHO_MAX);
-  const cleanNote = (s) => short(String(s || '').replace(/\s+/g, ' ').trim(), NOTE_MAX);
+  const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const cleanTitle = (s) => short(oneLine(s), TITLE_MAX);
+  const cleanNote = (s) => short(oneLine(s), NOTE_MAX);
   /** The note for a day keeps its lines. */
   const cleanDayNote = (s) => short(String(s || '').replace(/\r\n?/g, '\n').trim(), DAY_NOTE_MAX);
-  /** Two spellings that differ only in capitals are the same person. */
-  const keyOf = (who) => cleanWho(who).toLowerCase();
+  /** Two spellings that differ only in capitals are the same name. */
+  const keyOf = (s) => cleanTitle(s).toLowerCase();
 
   /** The days with one of them changed. An empty note removes the day. */
   function setDayNote(days, date, text) {
@@ -77,51 +57,52 @@
     return next;
   }
 
-  /* ---------- adding up ---------- */
+  /* ---------- the plan: people to visit, and work to finish ---------- */
 
-  const totals = (list) => ({ total: list.reduce((sum, e) => sum + e.amount, 0), count: list.length });
-  const newestFirst = (list) => [...list].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
+  /** What the sheet and the copy file call each kind. */
+  const TYPES = { visit: 'Visit', work: 'Work' };
+  const kindOf = (type) => Object.keys(TYPES).find((k) => TYPES[k].toLowerCase() === String(type).trim().toLowerCase()) || '';
 
-  /** Who paid: a sum for each name, biggest first. */
-  function byPerson(list) {
-    const people = new Map();
-    for (const e of newestFirst(list)) {
-      const key = keyOf(e.who);
-      const p = people.get(key) || { key, who: e.who, total: 0, count: 0 };
-      p.total += e.amount;
-      p.count += 1;
-      people.set(key, p);
-    }
-    return [...people.values()].sort((a, b) => b.total - a.total);
+  /** One day's list of one kind, in the order written. Ticking one off does not move it. */
+  const forDay = (items, date, kind) => items.filter((i) => i.date === date && (!kind || i.kind === kind)).sort((a, b) => a.at - b.at);
+
+  /** Written for an earlier day and never ticked off, oldest first. */
+  const leftOver = (items, today) => items.filter((i) => !i.done && i.date < today).sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at);
+
+  /** The next days after today that have something written. */
+  function coming(book, today, most = 5) {
+    const dates = new Set([...book.items.map((i) => i.date), ...Object.keys(book.days)].filter((d) => d > today));
+    return [...dates].sort().slice(0, most).map((date) => ({
+      date,
+      visit: forDay(book.items, date, 'visit').length,
+      work: forDay(book.items, date, 'work').length,
+      note: !!book.days[date],
+    }));
   }
 
-  /** The names written before, the latest used first. */
-  function names(list) {
+  /** Names visited before, the latest written first. */
+  function names(items) {
     const seen = new Map();
-    for (const e of [...list].sort((a, b) => b.at - a.at)) if (e.who && !seen.has(keyOf(e.who))) seen.set(keyOf(e.who), e.who);
+    for (const i of [...items].sort((a, b) => b.at - a.at)) if (i.kind === 'visit' && !seen.has(keyOf(i.title))) seen.set(keyOf(i.title), i.title);
     return [...seen.values()];
   }
 
-  /** The collections inside a stretch of days, from one person ('n:' and their name's key). What is left out is not filtered on. */
-  const pickEntries = (list, { from = '', to = '9999-12-31', person = '' } = {}) =>
-    list.filter((e) => e.date >= from && e.date <= to && (!person || `n:${keyOf(e.who)}` === person));
-
   /* ---------- what is kept ---------- */
 
-  const KEY = 'collection-book-v1';
-  const emptyBook = () => ({ entries: [], days: {}, big: false, small: false, copiedAt: 0, name: '' });
+  const KEY = 'planner-v1';
+  const emptyBook = () => ({ items: [], days: {}, big: false, small: false, copiedAt: 0, name: '' });
 
-  const APP_NAME = 'My Daily Collection';
+  const APP_NAME = 'My Collection Planner';
   /** A name typed in Help: one line, short enough for the top of the screen. */
-  const cleanName = (s) => Array.from(String(s || '').replace(/\s+/g, ' ').trim()).slice(0, 24).join('').trim();
+  const cleanName = (s) => Array.from(oneLine(s)).slice(0, 24).join('').trim();
 
-  function cleanEntry(r) {
-    if (!r) return null;
-    const amount = Math.round(Number(r.amount));
+  function cleanItem(r) {
+    if (!r || !TYPES[r.kind]) return null;
     const date = String(r.date);
     const id = String(r.id || '');
-    if (!(amount >= 1 && amount <= MAX) || !validDate(date) || !/^[\w-]{1,40}$/.test(id)) return null;
-    return { id, amount, who: cleanWho(r.who), date, note: cleanNote(r.note), at: Number(r.at) || 0 };
+    const title = cleanTitle(r.title);
+    if (!title || !validDate(date) || !/^[\w-]{1,40}$/.test(id)) return null;
+    return { id, kind: r.kind, date, title, note: cleanNote(r.note), done: !!r.done, at: Number(r.at) || 0 };
   }
 
   /** Day notes from anywhere: only real days with something written. */
@@ -142,11 +123,11 @@
     if (raw === null || raw === undefined) return { book: emptyBook(), canSave: true, damaged: false };
     try {
       const d = JSON.parse(raw);
-      if (!d || !Array.isArray(d.entries)) throw new Error('not a book');
-      const entries = d.entries.map(cleanEntry).filter(Boolean);
-      const damaged = entries.length < d.entries.length;
+      if (!d || !Array.isArray(d.items)) throw new Error('not a plan');
+      const items = d.items.map(cleanItem).filter(Boolean);
+      const damaged = items.length < d.items.length;
       const canSave = damaged ? keepAside(storage, raw) : true;
-      return { book: { entries, days: cleanDays(Object.entries(d.days || {})), big: !!d.big, small: !!d.small && !d.big, copiedAt: Number(d.copiedAt) || 0, name: cleanName(d.name) }, canSave, damaged };
+      return { book: { items, days: cleanDays(Object.entries(d.days || {})), big: !!d.big, small: !!d.small && !d.big, copiedAt: Number(d.copiedAt) || 0, name: cleanName(d.name) }, canSave, damaged };
     } catch {
       return { book: emptyBook(), canSave: keepAside(storage, raw), damaged: true };
     }
@@ -156,7 +137,7 @@
     try { storage.setItem(KEY, JSON.stringify(book)); return true; } catch { return false; }
   }
 
-  /* ---------- a record's Id, readable in the sheet: when it was written, and three letters ---------- */
+  /* ---------- a line's Id, readable in the sheet: when it was written, and three letters ---------- */
 
   const ID_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -170,29 +151,26 @@
     return id;
   }
 
-  /* ---------- the Google Sheet's rows ---------- */
+  /* ---------- the Google Sheet's rows, and the CSV copy, which look the same ---------- */
 
-  /** A collection as a row of the sheet. */
-  const toRow = (e) => [e.date, e.who, e.amount, e.note, e.id];
+  const HEAD = ['Date', 'Type', 'What', 'Note', 'Done', 'Id'];
+  const toRow = (i) => [i.date, TYPES[i.kind], i.title, i.note, i.done ? 'Yes' : '', i.id];
+  const fromRow = ([date, type, title, note, done, id], at) => cleanItem({ date, kind: kindOf(type), title, note, done: String(done).trim().toLowerCase() === 'yes', id, at });
   /* The sheet keeps no time of writing: a lower row counts as the later one. */
-  const fromRows = (rows) => rows.map(([date, who, amount, note, id], i) => cleanEntry({ date, who, amount, note, id, at: i + 1 })).filter(Boolean);
-
-  /* ---------- the copy for the family: a CSV that opens in Excel or Google Sheets ---------- */
+  const fromRows = (rows) => rows.map((r, n) => fromRow(r, n + 1)).filter(Boolean);
 
   const cell = (v) => {
     let s = String(v);
     // Keeps a spreadsheet from running typed text as a formula.
-    if (typeof v !== 'number' && /^['=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/^['=+\-@\t\r]/.test(s)) s = "'" + s;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
 
-  const HEAD = ['Date', 'Kind', 'Name', 'Amount', 'Note', 'Id'];
-
-  /** One file with everything: each day's note first, then that day's collections. */
+  /** One file with everything: each day's note first, then that day's visits and work. */
   function toCsv(book) {
     const rows = [
-      ...Object.entries(book.days).map(([date, text]) => ({ date, at: -1, line: [date, 'Day note', '', '', text, ''] })),
-      ...book.entries.map((e) => ({ date: e.date, at: e.at, line: [e.date, 'Collection', e.who, e.amount, e.note, e.id] })),
+      ...Object.entries(book.days).map(([date, text]) => ({ date, at: -1, line: [date, 'Day note', '', text, '', ''] })),
+      ...book.items.map((i) => ({ date: i.date, at: i.at, line: toRow(i) })),
     ].sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at);
     return '\ufeff' + [HEAD, ...rows.map((r) => r.line)].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
   }
@@ -235,36 +213,36 @@
     const [head, ...rows] = parseCsv(text);
     const heads = (head || []).map((h) => h.trim().toLowerCase());
     const at = (name) => heads.indexOf(name);
-    if (['date', 'name', 'amount'].some((n) => at(n) < 0)) throw new Error('This is not a My Daily Collection copy.');
+    if (['date', 'type', 'what'].some((n) => at(n) < 0)) throw new Error('This is not a My Collection Planner copy.');
     const seen = new Map();
-    const entries = [];
+    const items = [];
     const notes = [];
     let skipped = 0;
     for (const [index, r] of rows.entries()) {
-      const get =(name) => (at(name) < 0 ? '' : String(r[at(name)] ?? '').trim().replace(/^'(?=['=+\-@])/, ''));
+      const get = (name) => (at(name) < 0 ? '' : String(r[at(name)] ?? '').trim().replace(/^'(?=['=+\-@])/, ''));
       const date = readDate(get('date'));
-      if (get('kind').toLowerCase() === 'day note') {
+      if (get('type').toLowerCase() === 'day note') {
         if (validDate(date) && get('note')) notes.push([date, get('note')]);
         else skipped++;
         continue;
       }
-      const row = { date, who: get('name'), amount: get('amount').replace(/[₹,\s]/g, ''), note: get('note'), id: get('id'), at: index + 1 };
-      if (!row.id) {
-        const key = [row.date, row.amount, row.who, row.note].join('|');
+      const line = [date, get('type'), get('what'), get('note'), get('done'), get('id')];
+      if (!line[5]) {
+        const key = line.slice(0, 4).join('|');
         seen.set(key, (seen.get(key) || 0) + 1);
-        row.id = hashId(`${key}|${seen.get(key)}`);
+        line[5] = hashId(`${key}|${seen.get(key)}`);
       }
-      const entry = cleanEntry(row);
-      if (entry) entries.push(entry); else skipped++;
+      const item = fromRow(line, index + 1);
+      if (item) items.push(item); else skipped++;
     }
-    return { entries, days: cleanDays(notes), skipped };
+    return { items, days: cleanDays(notes), skipped };
   }
 
   /** Adds what isn't there yet. Nothing on the phone is changed or removed. */
   function merge(mine, theirs) {
-    const have = new Set(mine.map((e) => e.id));
-    const added = theirs.filter((e) => !have.has(e.id) && have.add(e.id));
-    return { entries: [...mine, ...added], added: added.length };
+    const have = new Set(mine.map((i) => i.id));
+    const added = theirs.filter((i) => !have.has(i.id) && have.add(i.id));
+    return { items: [...mine, ...added], added: added.length };
   }
 
   /** The same for day notes: a day already written on the phone stays as it is. */
@@ -275,7 +253,7 @@
     return { days, added: added.length };
   }
 
-  const core = { MAX, MAX_DIGITS, inr, rupeeWords, MONTHS, WEEKDAYS, ymd, fromYmd, validDate, daysAgo, addDays, weekStart, dayName, WHO_MAX, NOTE_MAX, DAY_NOTE_MAX, cleanWho, cleanNote, cleanDayNote, keyOf, setDayNote, cleanDays, totals, newestFirst, byPerson, names, pickEntries, KEY, emptyBook, APP_NAME, cleanName, readBook, writeBook, newId, toRow, fromRows, HEAD, toCsv, fromCsv, merge, mergeDays };
+  const core = { MONTHS, WEEKDAYS, ymd, fromYmd, validDate, daysAgo, addDays, longDay, dayName, TITLE_MAX, NOTE_MAX, DAY_NOTE_MAX, cleanTitle, cleanNote, cleanDayNote, keyOf, setDayNote, cleanDays, TYPES, forDay, leftOver, coming, names, KEY, emptyBook, APP_NAME, cleanName, readBook, writeBook, newId, HEAD, toRow, fromRows, toCsv, fromCsv, merge, mergeDays };
   if (typeof module !== 'undefined' && module.exports) module.exports = core;
   else root.Core = core;
 })(this);

@@ -1,6 +1,6 @@
 /* Keeps a copy of the app on the phone, so it opens without internet. Records are not kept here. */
-const CACHE = 'collection-v1';
-const FILES = ['./', 'index.html', 'styles.css', 'core.js', 'lock.js', 'sheet.js', 'signin.js', 'app.js', 'manifest.webmanifest', 'fonts/inter.woff2', 'fonts/inter-rupee.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'planner-v2';
+const FILES = ['./', 'index.html', 'styles.css', 'core.js', 'lock.js', 'sheet.js', 'signin.js', 'app.js', 'manifest.webmanifest', 'fonts/inter.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

@@ -1,7 +1,7 @@
 {
-  "name": "My Daily Collection",
-  "short_name": "My Collection",
-  "description": "A very simple book of daily collections, with a note for each day.",
+  "name": "My Collection Planner",
+  "short_name": "My Planner",
+  "description": "A very simple planner: whom to visit, what work to do, and a note for each day.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
